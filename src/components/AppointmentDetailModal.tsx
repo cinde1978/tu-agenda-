@@ -39,7 +39,7 @@ export function AppointmentDetailModal({
   onClose,
   onEdit,
 }: AppointmentDetailModalProps) {
-  const { business, deleteAppointment, markAppointmentCompleted, updateAppointment } = useApp();
+  const { business, deleteAppointment, markAppointmentCompleted, updateAppointment, isProfessional } = useApp();
   const aptBranchId = appointment.branchId || 'sucursal_1';
   const branchConfig = getBranchBusinessConfig(business, aptBranchId);
   const enabledPaymentMethods = branchConfig.enabledPaymentMethods;
@@ -144,7 +144,7 @@ export function AppointmentDetailModal({
                 </div>
               </div>
 
-              {business && (
+              {!isProfessional && business && (
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
@@ -227,6 +227,7 @@ export function AppointmentDetailModal({
               </div>
             )}
 
+            {!isProfessional && <>
             {/* Financial summary */}
             <div className="p-4 bg-white rounded-xl border-2 border-slate-300 space-y-2 shadow-2xs">
               <div className="flex items-center justify-between text-xs text-slate-700 font-bold">
@@ -265,6 +266,7 @@ export function AppointmentDetailModal({
               )}
             </div>
 
+            </>}
             {/* Notes if present */}
             {appointment.notes && (
               <div className="p-3 bg-slate-50 border border-slate-300 rounded-xl text-xs text-[#0F172A]">
@@ -274,7 +276,7 @@ export function AppointmentDetailModal({
             )}
 
             {/* Complete turn prompt section */}
-            {showCompletePrompt ? (
+            {!isProfessional && (showCompletePrompt ? (
               <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl space-y-3 animate-in fade-in">
                 <div className="flex items-center justify-between">
                   <h5 className="font-bold text-blue-900 text-sm flex items-center gap-1.5">
@@ -392,7 +394,7 @@ export function AppointmentDetailModal({
 
           {/* Sticky Bottom Footer - Always Accessible on Mobile and Desktop */}
           <div className="p-3.5 sm:p-4 bg-slate-100 border-t-2 border-slate-300 flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2">
+            {!isProfessional && <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -416,10 +418,10 @@ export function AppointmentDetailModal({
                   <span className="hidden sm:inline">Cancelar</span>
                 </button>
               )}
-            </div>
+            </div>}
 
             <div className="flex items-center gap-2">
-              {business && (
+              {!isProfessional && business && (
                 <button
                   type="button"
                   onClick={() => {
