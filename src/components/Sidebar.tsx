@@ -130,6 +130,7 @@ export function Sidebar({
         })}
       </nav>
 
+      {!isProfessional && <>
       {/* Today Mini Summary Card */}
       <div className="p-3.5 mx-3.5 mb-2.5 rounded-2xl bg-white border-2 border-slate-200 space-y-2 shadow-2xs">
         <div className="flex items-center justify-between text-xs font-black text-[#0F172A]">
@@ -218,13 +219,13 @@ export function Sidebar({
           </div>
         )}
 
+        </>}
         {/* Whitelabel Developer Credit (Fixed & Protected SaaS License) */}
         <div className="pt-2.5 border-t border-slate-200/70 text-center select-none">
           <p className="text-[11px] text-slate-500 font-medium">
             Desarrollado por <span className="font-extrabold text-slate-900 tracking-tight">Iris Quiroz</span>
           </p>
         </div>
-      </>}
       </div>
     </aside>
   );
