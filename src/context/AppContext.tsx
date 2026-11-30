@@ -494,6 +494,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let isCancelled = false;
     let recoveryAttempted = false;
     let recurringSyncAttempted = false;
+    let recurringSyncInterval: ReturnType<typeof setInterval> | null = null;
 
     // Recover browser-local records only for the two authorized Soham accounts.
     // Each cloud collection is checked first and is imported only when completely empty.
@@ -870,6 +871,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
           if (isCancelled) return;
           attachSubcollections();
+          if (!recurringSyncInterval) {
+            recurringSyncInterval = setInterval(() => {
+              recurringSyncAttempted = false;
+              void syncRecurringAppointments().catch((error) => console.warn('Could not extend weekly appointment series', error));
+            }, 24 * 60 * 60 * 1000);
+          }
         } else {
           // Initialize clean business in Firestore without sample data
           const baseBiz = business
@@ -972,6 +979,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       isCancelled = true;
+      if (recurringSyncInterval) clearInterval(recurringSyncInterval);
       unsubBiz();
       subcollectionUnsubs.forEach((unsub) => unsub());
     };
