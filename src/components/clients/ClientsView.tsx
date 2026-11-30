@@ -28,7 +28,7 @@ interface ClientsViewProps {
 }
 
 export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: ClientsViewProps) {
-  const { clients, allAppointments, treatmentRecords, deleteClient, business } = useApp();
+  const { clients, allAppointments, treatmentRecords, deleteClient, business, isProfessional } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [clientToEdit, setClientToEdit] = useState<Client | null>(null);
@@ -108,7 +108,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
             />
           </div>
 
-          <button
+          {!isProfessional && <button
             type="button"
             onClick={() => {
               setClientToEdit(null);
@@ -124,7 +124,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
           >
             <Plus className="w-4 h-4 stroke-[3]" style={{ color: '#FFFFFF', stroke: '#FFFFFF' }} />
             <span style={{ color: '#FFFFFF', opacity: 1 }}>Registrar cliente</span>
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -140,7 +140,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
               ? 'No hay clientes que coincidan con la búsqueda. Intenta con otro nombre o teléfono.'
               : 'Agrega tu primer cliente al directorio para que esté disponible al agendar turnos.'}
           </p>
-          {!searchTerm && (
+          {!searchTerm && !isProfessional && (
             <button
               onClick={() => {
                 setClientToEdit(null);
@@ -365,7 +365,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
       )}
 
       {/* Modal for creating/editing */}
-      {isModalOpen && (
+      {!isProfessional && isModalOpen && (
         <ClientModal
           clientToEdit={clientToEdit}
           onClose={() => {
