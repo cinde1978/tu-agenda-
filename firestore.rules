@@ -49,7 +49,21 @@ service cloud.firestore {
       );
       allow list: if signedIn() && resource.data.ownerId == request.auth.uid;
       allow create: if signedIn() && validId(businessId) && request.resource.data.ownerId == request.auth.uid;
-      allow update: if isOwner(businessId) && validId(businessId) && request.resource.data.ownerId == resource.data.ownerId;
+      allow update: if (
+        isOwner(businessId)
+        && validId(businessId)
+        && request.resource.data.ownerId == resource.data.ownerId
+      ) || (
+        signedIn()
+        && request.auth.uid == 'mPGgPnM9mgf4T1TjWKVhII6bONZ2'
+        && resource.data.ownerId == '7s53P27wzQWuTYCbDxvCSlIM58n2'
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['whatsappReminderTemplate', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasAny(['whatsappReminderTemplate'])
+        && request.resource.data.whatsappReminderTemplate is string
+        && request.resource.data.whatsappReminderTemplate.size() <= 2000
+        && request.resource.data.updatedAt is string
+      );
       allow delete: if false;
       match /{collection}/{itemId} {
         allow read: if validId(itemId) && collection in ['clients','services','staff','appointments','cashMovements','giftCards','resources','treatmentRecords'] && canReadSharedBusiness(businessId);
