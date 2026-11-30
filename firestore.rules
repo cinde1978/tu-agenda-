@@ -61,15 +61,15 @@ service cloud.firestore {
       allow delete: if false;
       match /{collection}/{itemId} {
         allow read: if validId(itemId) && (
-          (canOperate(businessId) && collection in ['clients','services','staff','appointments','cashMovements','giftCards','resources','treatmentRecords','publicInfo','appointmentSeries'])
+          (canOperate(businessId) && collection in ['clients','services','staff','appointments','cashMovements','giftCards','resources','treatmentRecords','publicInfo','appointmentSeries','professionalClients','professionalStaff','professionalAppointments'])
           || (isProfessional()
             && get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == '7s53P27wzQWuTYCbDxvCSlIM58n2'
             && ((collection == 'publicInfo' && itemId == 'profile')
-              || collection in ['clients','staff','appointments','treatmentRecords']))
+              || collection in ['professionalClients','professionalStaff','professionalAppointments','treatmentRecords']))
         );
-        allow create: if validId(itemId) && canOperate(businessId) && collection in ['clients','services','staff','appointments','cashMovements','giftCards','resources','treatmentRecords','publicInfo','appointmentSeries'];
+        allow create: if validId(itemId) && canOperate(businessId) && collection in ['clients','services','staff','appointments','cashMovements','giftCards','resources','treatmentRecords','publicInfo','appointmentSeries','professionalClients','professionalStaff','professionalAppointments'];
         allow create: if validId(itemId) && collection == 'treatmentRecords' && isProfessional() && canReadSharedBusiness(businessId) && validTreatmentRecord(businessId, itemId);
-        allow update, delete: if validId(itemId) && canOperate(businessId) && collection in ['clients','services','staff','appointments','cashMovements','giftCards','resources','treatmentRecords','publicInfo','appointmentSeries'];
+        allow update, delete: if validId(itemId) && canOperate(businessId) && collection in ['clients','services','staff','appointments','cashMovements','giftCards','resources','treatmentRecords','publicInfo','appointmentSeries','professionalClients','professionalStaff','professionalAppointments'];
       }
     }
     match /{document=**} { allow read, write: if false; }
