@@ -107,6 +107,11 @@ export function AppointmentDetailModal({
                 <Building2 className="w-3.5 h-3.5 text-[#1E3A8A]" />
                 <span>{appointment.branchId === 'sucursal_2' ? 'Soham Rioja' : 'Soham Montevideo'}</span>
               </span>
+              {appointment.recurrenceSeriesId && (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-violet-50 text-violet-800 border border-violet-200">
+                  Repite semanalmente
+                </span>
+              )}
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
                   branchConfig.address || (aptBranchId === 'sucursal_2' ? 'Rioja 2954, Rosario' : 'Montevideo 397, Rosario')
