@@ -4,6 +4,7 @@ import {
   collection,
   doc,
   setDoc,
+  updateDoc,
   deleteDoc,
   onSnapshot,
   getDocs,
@@ -193,6 +194,7 @@ interface AppContextType {
   logoutUser: () => Promise<void>;
   enableDemoMode: () => void;
   updateBusiness: (updated: Partial<Business>) => Promise<void>;
+  updateWhatsAppReminderTemplate: (template: string) => Promise<void>;
   createAppointment: (apt: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt'>) => Promise<string>;
   updateAppointment: (apt: Appointment) => Promise<void>;
   deleteAppointment: (id: string) => Promise<void>;
@@ -848,6 +850,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setBusiness(merged);
     },
     [business, currentBusinessId, user]
+  );
+
+  const updateWhatsAppReminderTemplate = useCallback(
+    async (template: string) => {
+      requireCloudSession(user, currentBusinessId);
+      if (user.uid !== '7s53P27wzQWuTYCbDxvCSlIM58n2' && user.uid !== 'mPGgPnM9mgf4T1TjWKVhII6bONZ2') {
+        throw new Error('Solo la administración puede guardar la plantilla de recordatorio.');
+      }
+      const safeTemplate = template.trim().slice(0, 2000);
+      const updatedAt = getTodayDateString();
+      await updateDoc(doc(db, 'businesses', currentBusinessId), {
+        whatsappReminderTemplate: safeTemplate,
+        updatedAt,
+      });
+      setBusiness((previous) => previous ? { ...previous, whatsappReminderTemplate: safeTemplate, updatedAt } : previous);
+    },
+    [currentBusinessId, user]
   );
 
   // Appointments actions
@@ -1986,6 +2005,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     logoutUser,
     enableDemoMode,
     updateBusiness,
+    updateWhatsAppReminderTemplate,
     createAppointment,
     updateAppointment,
     deleteAppointment,
