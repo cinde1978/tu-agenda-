@@ -69,6 +69,8 @@ const CONSULTATION_WHATSAPP_URL = `https://wa.me/${OWNER_WHATSAPP_WA}?text=${enc
   'Hola Iris, quiero realizar una consulta comercial sobre Tu Agenda Lista.'
 )}`;
 
+const DEFAULT_WHATSAPP_REMINDER_TEMPLATE = `🔔 *¡Hola {{cliente}}!* Te recordamos tu turno en *{{negocio}}*:\n\n📅 *Fecha:* {{fecha}}\n⏰ *Hora:* {{hora}} hs\n✂️ *Servicio:* {{servicio}}\n👤 *Atendido por:* {{profesional}}\n📍 *Sucursal:* {{sucursal}} — {{direccion}}\n🗺️ *Ubicación:* {{mapa}}\n\nPor favor, responde este mensaje para confirmar tu asistencia. ¡Muchas gracias! 💕`;
+
 export type SettingsSubTab = 'suscripcion' | 'profesionales' | 'servicios' | 'negocio' | 'todos';
 
 interface SettingsViewProps {
@@ -80,6 +82,8 @@ export function SettingsView({ initialTab = 'suscripcion', focusSeq }: SettingsV
   const {
     business,
     updateBusiness,
+    updateWhatsAppReminderTemplate,
+    isAdmin,
     loginWithGoogle,
     isDemoMode,
     staff,
@@ -150,6 +154,26 @@ export function SettingsView({ initialTab = 'suscripcion', focusSeq }: SettingsV
 
   const [isSaved, setIsSaved] = useState(false);
   const [settingsError, setSettingsError] = useState('');
+  const [whatsappReminderTemplate, setWhatsappReminderTemplate] = useState(
+    business?.whatsappReminderTemplate || DEFAULT_WHATSAPP_REMINDER_TEMPLATE
+  );
+  const [isReminderTemplateSaved, setIsReminderTemplateSaved] = useState(false);
+  const [reminderTemplateError, setReminderTemplateError] = useState('');
+
+  useEffect(() => {
+    setWhatsappReminderTemplate(business?.whatsappReminderTemplate || DEFAULT_WHATSAPP_REMINDER_TEMPLATE);
+  }, [business?.whatsappReminderTemplate]);
+
+  const handleSaveReminderTemplate = async () => {
+    setReminderTemplateError('');
+    setIsReminderTemplateSaved(false);
+    try {
+      await updateWhatsAppReminderTemplate(whatsappReminderTemplate);
+      setIsReminderTemplateSaved(true);
+    } catch (error) {
+      setReminderTemplateError(error instanceof Error ? error.message : 'No se pudo guardar el mensaje.');
+    }
+  };
 
   // Sync state whenever business updates
   useEffect(() => {
@@ -1639,6 +1663,43 @@ export function SettingsView({ initialTab = 'suscripcion', focusSeq }: SettingsV
                   </div>
                 </div>
               </div>
+
+              {isAdmin && (
+                <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50/70 border-2 border-emerald-200 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <WhatsAppIcon size={22} variant="color" />
+                    <div>
+                      <h4 className="text-sm font-black text-[#0F172A]">Mensaje predeterminado de WhatsApp</h4>
+                      <p className="text-xs font-semibold text-slate-600">La secretaria lo configura una sola vez. Se usará para todas las clientas, completando automáticamente sus datos.</p>
+                    </div>
+                  </div>
+                  <textarea
+                    rows={9}
+                    value={whatsappReminderTemplate}
+                    onChange={(e) => {
+                      setWhatsappReminderTemplate(e.target.value);
+                      setIsReminderTemplateSaved(false);
+                      setReminderTemplateError('');
+                    }}
+                    className="w-full text-sm p-3.5 rounded-xl border-2 border-slate-300 focus:border-emerald-600 outline-none text-[#0F172A] font-semibold bg-white resize-y leading-relaxed"
+                    aria-label="Mensaje predeterminado de recordatorio de WhatsApp"
+                  />
+                  <p className="text-[11px] font-semibold text-slate-600 leading-relaxed">
+                    Variables automáticas: {'{{cliente}}'}, {'{{fecha}}'}, {'{{hora}}'}, {'{{servicio}}'}, {'{{profesional}}'}, {'{{sucursal}}'}, {'{{direccion}}'}, {'{{mapa}}'}, {'{{negocio}}'}.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleSaveReminderTemplate}
+                      className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-black shadow-sm cursor-pointer"
+                    >
+                      Guardar mensaje predeterminado
+                    </button>
+                    {isReminderTemplateSaved && <span className="text-xs font-bold text-emerald-800">¡Mensaje guardado para todas las clientas!</span>}
+                    {reminderTemplateError && <span role="alert" className="text-xs font-bold text-red-800">{reminderTemplateError}</span>}
+                  </div>
+                </div>
+              )}
 
               {/* Botón Guardar Configuración */}
               <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-200">
