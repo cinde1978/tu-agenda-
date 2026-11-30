@@ -25,6 +25,7 @@ import {
   Service,
   StaffMember,
   Appointment,
+  AppointmentSeries,
   CashMovement,
   BusinessConfigExport,
   BranchId,
@@ -54,6 +55,12 @@ function requireCloudSession(user: User | null, businessId: string | null | unde
   if (!user || !businessId) {
     throw new Error('La sesión de la agenda no está conectada. Iniciá sesión nuevamente antes de guardar cambios. No se guardó ningún dato.');
   }
+}
+
+function addDaysToDateString(dateString: string, days: number): string {
+  const [year, month, day] = dateString.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
 }
 
 function createRecordId(prefix: string): string {
@@ -234,7 +241,8 @@ interface AppContextType {
   enableDemoMode: () => void;
   updateBusiness: (updated: Partial<Business>) => Promise<void>;
   updateWhatsAppReminderTemplate: (template: string) => Promise<void>;
-  createAppointment: (apt: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt'>) => Promise<string>;
+  createAppointment: (apt: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'recurrenceSeriesId'>) => Promise<string>;
+  cancelAppointmentSeries: (seriesId: string, fromDate: string) => Promise<void>;
   updateAppointment: (apt: Appointment) => Promise<void>;
   deleteAppointment: (id: string) => Promise<void>;
   markAppointmentCompleted: (apt: Appointment, collectedRemaining: number, paymentMethod: Appointment['paymentMethod']) => Promise<void>;
