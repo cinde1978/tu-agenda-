@@ -223,7 +223,7 @@ export function WhatsAppModal({ appointment, business, onClose }: WhatsAppModalP
             {templateType === 'reminder' && isAdmin && (
               <div className="mt-2 space-y-2">
                 <p className="text-[10px] text-slate-500 font-medium">
-                  Variables disponibles: {{'{{cliente}}'}}, {{'{{fecha}}'}}, {{'{{hora}}'}}, {{'{{servicio}}'}}, {{'{{profesional}}'}}, {{'{{sucursal}}'}}, {{'{{direccion}}'}}, {{'{{mapa}}'}}.
+                  Variables disponibles: {'{{cliente}}'}, {'{{fecha}}'}, {'{{hora}}'}, {'{{servicio}}'}, {'{{profesional}}'}, {'{{sucursal}}'}, {'{{direccion}}'}, {'{{mapa}}'}.
                 </p>
                 <button type="button" onClick={handleSaveReminderTemplate} disabled={savingTemplate} className="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-black disabled:opacity-50">
                   {savingTemplate ? 'Guardando...' : 'Guardar como recordatorio predeterminado'}
