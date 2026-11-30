@@ -165,6 +165,8 @@ interface LocalStoredState {
 
 interface AppContextType {
   user: User | null;
+  isProfessional: boolean;
+  isAdmin: boolean;
   authLoading: boolean;
   isDemoMode: boolean;
   business: Business | null;
@@ -302,8 +304,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const IRIS_OWNER_UID = '7s53P27wzQWuTYCbDxvCSlIM58n2';
   const SHARED_BUSINESS_ID = 'biz_7s53P27wzQWuTYCbDxvC';
 
+  const isProfessional = user?.email?.toLowerCase() === 'soham.profesionales@gmail.com';
+  const isAdmin = Boolean(user && (user.uid === IRIS_OWNER_UID || user.uid === 'mPGgPnM9mgf4T1TjWKVhII6bONZ2'));
+
   const currentBusinessId = useMemo(() => {
     if (!user) return 'biz_local_active';
+    if (user.email?.toLowerCase() === 'soham.profesionales@gmail.com') return SHARED_BUSINESS_ID;
 
     if (user.uid === IRIS_OWNER_UID) {
       return SHARED_BUSINESS_ID;
@@ -433,7 +439,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // Recover browser-local records only for the two authorized Soham accounts.
     // Each cloud collection is checked first and is imported only when completely empty.
     const recoverLocalRecords = async () => {
-      if (recoveryAttempted || isCancelled) return;
+      if (recoveryAttempted || isCancelled || isProfessional) return;
       recoveryAttempted = true;
       if (
         user.uid !== '7s53P27wzQWuTYCbDxvCSlIM58n2' &&
@@ -615,6 +621,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         )
       );
 
+      if (!isProfessional) {
       const cashRef = collection(db, `businesses/${currentBusinessId}/cashMovements`);
       subcollectionUnsubs.push(
         onSnapshot(
@@ -659,6 +666,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         )
       );
+      }
     };
 
     const unsubBiz = onSnapshot(
@@ -1922,6 +1930,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = {
     user,
+    isProfessional,
+    isAdmin,
     authLoading,
     isDemoMode,
     business,
