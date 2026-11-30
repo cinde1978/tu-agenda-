@@ -1353,10 +1353,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         throw new Error('No se pudo identificar la serie semanal que querés cancelar.');
       }
       const today = getTodayDateString();
+      const effectiveFromDate = fromDate < today ? today : fromDate;
       const futureOccurrences = rawAppointments.filter(
         (appointment) =>
           appointment.recurrenceSeriesId === seriesId
-          && appointment.date >= fromDate
+          && appointment.date >= effectiveFromDate
           && appointment.status !== 'cancelado'
           && appointment.status !== 'completado'
       );
@@ -1379,7 +1380,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       setAppointments((previous) => previous.map((appointment) =>
         appointment.recurrenceSeriesId === seriesId
-          && appointment.date >= fromDate
+          && appointment.date >= effectiveFromDate
           && appointment.status !== 'completado'
           ? { ...appointment, status: 'cancelado', updatedAt: today }
           : appointment
