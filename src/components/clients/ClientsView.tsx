@@ -42,9 +42,8 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
     const phoneWa = `${c.phone || ''} ${c.whatsapp || ''}`.toLowerCase();
     return (
       c.name.toLowerCase().includes(term) ||
-      phoneWa.includes(term) ||
-      (c.email && c.email.toLowerCase().includes(term)) ||
-      (c.notes && c.notes.toLowerCase().includes(term))
+      (c.notes && c.notes.toLowerCase().includes(term)) ||
+      (!isProfessional && (phoneWa.includes(term) || (c.email && c.email.toLowerCase().includes(term))))
     );
   });
 
@@ -101,7 +100,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3.5" />
             <input
               type="text"
-              placeholder="Buscar por nombre, teléfono..."
+              placeholder={isProfessional ? "Buscar por nombre..." : "Buscar por nombre, teléfono..."}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full text-xs pl-9 pr-3 py-2.5 rounded-xl border-2 border-slate-300 focus:border-[#1E3A8A] outline-none bg-slate-50 font-bold placeholder-slate-400 text-[#0F172A]"
@@ -197,7 +196,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
                           {client.name}
                         </h4>
                         <div className="flex items-center gap-2 flex-wrap mt-0.5">
-                          {!isProfessional === false && client.phone && (
+                          {!isProfessional && client.phone && (
                             <span className="text-xs text-slate-600 flex items-center gap-1 font-bold">
                               <Phone className="w-3 h-3 text-slate-400" />
                               <span>{client.phone}</span>
@@ -303,7 +302,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
                   )}
 
                   {/* Contact info: Email */}
-                  {client.email && (
+                  {!isProfessional && client.email && (
                     <p className="text-xs text-slate-600 flex items-center gap-1.5 mb-2 font-medium">
                       <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       <span className="truncate">{client.email}</span>
