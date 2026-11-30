@@ -854,10 +854,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (snap.exists()) {
           const remoteBiz = snap.data() as Business;
           setBusiness(sanitizeBusinessConfig(remoteBiz));
-          void syncRecurringAppointments().catch((error) => console.warn('Could not extend weekly appointment series', error));
           void setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), toPublicBusinessInfo(remoteBiz), { merge: true })
             .catch((error) => console.warn('Could not sync safe professional business profile', error));
           await recoverLocalRecords();
+          if (isCancelled) return;
+          try {
+            await syncRecurringAppointments();
+          } catch (error) {
+            console.warn('Could not extend weekly appointment series', error);
+          }
           if (isCancelled) return;
           attachSubcollections();
         } else {
