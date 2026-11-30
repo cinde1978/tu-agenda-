@@ -4,7 +4,7 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isProfessional() {
       return signedIn() && request.auth.token.email_verified == true
-        && request.auth.token.email.matches('(?i)^soham[.]profesionales@gmail[.]com;
+        && request.auth.token.email == 'soham.profesionales@gmail.com';
     }
     function isOwner(businessId) {
       return signedIn() && exists(/databases/$(database)/documents/businesses/$(businessId))
