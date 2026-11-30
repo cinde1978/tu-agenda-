@@ -712,12 +712,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
+    if (isProfessional) {
+      const publicInfoRef = doc(db, `businesses/${currentBusinessId}/publicInfo/profile`);
+      const unsubPublicInfo = onSnapshot(
+        publicInfoRef,
+        (snap) => {
+          if (!snap.exists()) {
+            setHasFirestoreError('La cuenta profesional todavía no tiene disponible el perfil compartido. Pedile a la secretaria que abra la agenda con su cuenta para sincronizarlo.');
+            setIsLoadingData(false);
+            return;
+          }
+          setBusiness(sanitizeBusinessConfig(snap.data() as Business));
+          attachSubcollections();
+        },
+        (error) => {
+          const detail = error instanceof Error ? error.message : String(error);
+          setHasFirestoreError(detail);
+          setIsLoadingData(false);
+          console.error('Professional public profile could not be loaded', error);
+        }
+      );
+      return () => {
+        isCancelled = true;
+        unsubPublicInfo();
+        subcollectionUnsubs.forEach((unsub) => unsub());
+      };
+    }
+
     const unsubBiz = onSnapshot(
       bizDocRef,
       async (snap) => {
         if (snap.exists()) {
           const remoteBiz = snap.data() as Business;
           setBusiness(sanitizeBusinessConfig(remoteBiz));
+          void setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), toPublicBusinessInfo(remoteBiz), { merge: true })
+            .catch((error) => console.warn('Could not sync safe professional business profile', error));
           await recoverLocalRecords();
           if (isCancelled) return;
           attachSubcollections();
