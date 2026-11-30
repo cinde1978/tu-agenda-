@@ -1388,7 +1388,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       const today = getTodayDateString();
       const effectiveFromDate = fromDate < today ? today : fromDate;
-      const futureOccurrences = rawAppointments.filter(
+      const appointmentsSnapshot = await getDocs(collection(db, `businesses/${currentBusinessId}/appointments`));
+      const futureOccurrences = appointmentsSnapshot.docs.map((record) => record.data() as Appointment).filter(
         (appointment) =>
           appointment.recurrenceSeriesId === seriesId
           && appointment.date >= effectiveFromDate
@@ -1430,7 +1431,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           : appointment
       ));
     },
-    [currentBusinessId, user, rawAppointments, isProfessional]
+    [currentBusinessId, user, isProfessional]
   );
 
   const markAppointmentCompleted = useCallback(
