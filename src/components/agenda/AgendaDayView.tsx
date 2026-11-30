@@ -147,6 +147,7 @@ export function AgendaDayView({
     activeSingleBranch,
     setSelectedBranch,
     business,
+    isProfessional,
   } = useApp();
 
   const sourceAppointments = useMemo(() => {
@@ -384,7 +385,7 @@ export function AgendaDayView({
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              {onGoToStaff && (
+              {!isProfessional && onGoToStaff && (
                 <button
                   type="button"
                   onClick={onGoToStaff}
@@ -394,7 +395,7 @@ export function AgendaDayView({
                   <span>Cargar Profesionales</span>
                 </button>
               )}
-              {onNewAppointment && (
+              {!isProfessional && onNewAppointment && (
                 <button
                   type="button"
                   onClick={onNewAppointment}
@@ -663,7 +664,7 @@ export function AgendaDayView({
                         >
                           {status.label}
                         </span>
-                        {apt.clientPhone && (
+                        {!isProfessional && apt.clientPhone && (
                           <button
                             type="button"
                             onClick={(e) => {
@@ -700,14 +701,14 @@ export function AgendaDayView({
                         </span>
                       )}
 
-                      <span className="ml-auto font-black text-[#0F172A] text-xs">
+                      {!isProfessional && <span className="ml-auto font-black text-[#0F172A] text-xs">
                         {formatCurrency(apt.price, business?.currency)}
                         {apt.remainingBalance > 0 && (
                           <span className="text-amber-700 text-[10px] font-black ml-1">
                             (Resta {formatCurrency(apt.remainingBalance, business?.currency)})
                           </span>
                         )}
-                      </span>
+                      </span>}
                     </div>
                     {apt.notes?.trim() && item.height >= 60 && (
                       <div className="mt-1 text-[10px] leading-tight font-semibold text-slate-700 truncate" title={apt.notes}>
