@@ -170,7 +170,7 @@ export function Header({
               { id: 'reportes', label: 'Estadísticas' },
               { id: 'exportar', label: 'Imprimir/Excel' },
               { id: 'configuracion', label: 'Ajustes' },
-            ] as { id: ViewTab; label: string }[]
+            ]) as { id: ViewTab; label: string }[]
           ).map((tab) => {
             const active = currentTab === tab.id;
             return (
