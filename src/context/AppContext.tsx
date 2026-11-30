@@ -1245,7 +1245,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (seriesId: string, fromDate: string) => {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
-      if (!seriesId || !/^\\d{4}-\\d{2}-\\d{2}$/.test(fromDate)) {
+      if (!seriesId || !fromDate || fromDate.length !== 10) {
         throw new Error('No se pudo identificar la serie semanal que querés cancelar.');
       }
       const today = getTodayDateString();
