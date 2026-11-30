@@ -28,7 +28,7 @@ export function Header({
   currentTab,
   onSelectTab,
 }: HeaderProps) {
-  const { business, selectedBranch, setSelectedBranch, branches } = useApp();
+  const { business, selectedBranch, setSelectedBranch, branches, isProfessional } = useApp();
   const { isInstallable, install } = usePWAInstall();
   const [showInstallHelp, setShowInstallHelp] = useState(false);
   const todayStr = getTodayDateString();
@@ -156,7 +156,10 @@ export function Header({
         {/* Mobile / Tablet Section Navigation Strip (when desktop sidebar is hidden) */}
         <div className="lg:hidden border-t border-slate-200 bg-white px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto">
           {(
-            [
+            (isProfessional ? [
+              { id: 'agenda', label: 'Agenda' },
+              { id: 'clientes', label: 'Clientes' },
+            ] : [
               { id: 'agenda', label: 'Agenda' },
               { id: 'clientes', label: 'Clientes' },
               { id: 'servicios', label: 'Servicios' },
@@ -167,7 +170,7 @@ export function Header({
               { id: 'reportes', label: 'Estadísticas' },
               { id: 'exportar', label: 'Imprimir/Excel' },
               { id: 'configuracion', label: 'Ajustes' },
-            ] as { id: ViewTab; label: string }[]
+            ]) as { id: ViewTab; label: string }[]
           ).map((tab) => {
             const active = currentTab === tab.id;
             return (
@@ -243,7 +246,6 @@ export function Header({
         </div>
       )}
 
-      {/* Mobile Bottom Navigation Bar (48px+ touch targets) */}
       <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t-2 border-slate-300 lg:hidden flex items-center justify-around h-16 px-2 shadow-lg no-print select-none">
         <button
           type="button"
@@ -267,6 +269,7 @@ export function Header({
           <span className="text-[11px] font-black mt-1">Clientes</span>
         </button>
 
+        {!isProfessional && <>
         <button
           type="button"
           onClick={() => onSelectTab('caja')}
@@ -290,6 +293,7 @@ export function Header({
           </div>
           <span className="text-[11px] font-black mt-1">Ajustes</span>
         </button>
+        </>}
       </nav>
     </>
   );

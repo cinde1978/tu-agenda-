@@ -54,6 +54,8 @@ export interface Business {
   themeName?: string; // e.g. "Oro & Obsidian Luxury"
   developerName?: string; // Strictly fixed: "Iris Quiroz"
   tagline?: string;
+  whatsappReminderTemplate?: string;
+  professionalProjectionReady?: boolean;
   cleanStartVersion?: string;
   createdAt: string;
   updatedAt: string;
@@ -236,6 +238,8 @@ export interface Appointment {
   resourceId?: string; // Cabina o equipo asignado
   resourceName?: string;
   giftCardCode?: string; // Código de voucher aplicado si corresponde
+  recurrenceSeriesId?: string;
+  recurrenceType?: 'weekly';
   date: string; // YYYY-MM-DD
   time: string; // HH:mm
   durationMinutes: number;
@@ -246,6 +250,17 @@ export interface Appointment {
   status: AppointmentStatus;
   paymentMethod: PaymentMethod;
   notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppointmentSeries {
+  id: string;
+  businessId: string;
+  appointment: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'recurrenceSeriesId'>;
+  startDate: string;
+  generatedThrough: string;
+  active: boolean;
   createdAt: string;
   updatedAt: string;
 }

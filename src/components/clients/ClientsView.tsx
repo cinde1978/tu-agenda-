@@ -28,7 +28,7 @@ interface ClientsViewProps {
 }
 
 export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: ClientsViewProps) {
-  const { clients, allAppointments, treatmentRecords, deleteClient, business } = useApp();
+  const { clients, allAppointments, treatmentRecords, deleteClient, business, isProfessional } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [clientToEdit, setClientToEdit] = useState<Client | null>(null);
@@ -42,9 +42,8 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
     const phoneWa = `${c.phone || ''} ${c.whatsapp || ''}`.toLowerCase();
     return (
       c.name.toLowerCase().includes(term) ||
-      phoneWa.includes(term) ||
-      (c.email && c.email.toLowerCase().includes(term)) ||
-      (c.notes && c.notes.toLowerCase().includes(term))
+      (c.notes && c.notes.toLowerCase().includes(term)) ||
+      (!isProfessional && (phoneWa.includes(term) || (c.email && c.email.toLowerCase().includes(term))))
     );
   });
 
@@ -92,7 +91,9 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
             </span>
           </div>
           <p className="text-xs text-slate-600 font-medium mt-1">
-            Gestión independiente de clientes: agrega, edita, consulta y busca clientes sin necesidad de agendar un turno
+            {isProfessional
+              ? 'Consulta fichas compartidas y registra las sesiones de tratamiento realizadas.'
+              : 'Gestión independiente de clientes: agrega, edita, consulta y busca clientes sin necesidad de agendar un turno.'}
           </p>
         </div>
 
@@ -101,14 +102,14 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3.5" />
             <input
               type="text"
-              placeholder="Buscar por nombre, teléfono..."
+              placeholder={isProfessional ? "Buscar por nombre..." : "Buscar por nombre, teléfono..."}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full text-xs pl-9 pr-3 py-2.5 rounded-xl border-2 border-slate-300 focus:border-[#1E3A8A] outline-none bg-slate-50 font-bold placeholder-slate-400 text-[#0F172A]"
             />
           </div>
 
-          <button
+          {!isProfessional && <button
             type="button"
             onClick={() => {
               setClientToEdit(null);
@@ -124,7 +125,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
           >
             <Plus className="w-4 h-4 stroke-[3]" style={{ color: '#FFFFFF', stroke: '#FFFFFF' }} />
             <span style={{ color: '#FFFFFF', opacity: 1 }}>Registrar cliente</span>
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -140,7 +141,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
               ? 'No hay clientes que coincidan con la búsqueda. Intenta con otro nombre o teléfono.'
               : 'Agrega tu primer cliente al directorio para que esté disponible al agendar turnos.'}
           </p>
-          {!searchTerm && (
+          {!searchTerm && !isProfessional && (
             <button
               onClick={() => {
                 setClientToEdit(null);
@@ -197,13 +198,13 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
                           {client.name}
                         </h4>
                         <div className="flex items-center gap-2 flex-wrap mt-0.5">
-                          {client.phone && (
+                          {!isProfessional && client.phone && (
                             <span className="text-xs text-slate-600 flex items-center gap-1 font-bold">
                               <Phone className="w-3 h-3 text-slate-400" />
                               <span>{client.phone}</span>
                             </span>
                           )}
-                          {cleanWa && (
+                          {!isProfessional && cleanWa && (
                             <a
                               href={`https://wa.me/${cleanWa}`}
                               target="_blank"
@@ -219,7 +220,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    {!isProfessional && <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => {
@@ -242,10 +243,10 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
-                    </div>
+                    </div>}
                   </div>
 
-                  {confirmDeleteId === client.id && (
+                  {!isProfessional && confirmDeleteId === client.id && (
                     <div className="mb-3 p-3 bg-rose-50 border-2 border-rose-400 rounded-xl space-y-2 animate-in fade-in">
                       <div className="flex items-start gap-2 text-xs text-[#0F172A]">
                         <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -303,7 +304,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
                   )}
 
                   {/* Contact info: Email */}
-                  {client.email && (
+                  {!isProfessional && client.email && (
                     <p className="text-xs text-slate-600 flex items-center gap-1.5 mb-2 font-medium">
                       <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       <span className="truncate">{client.email}</span>
@@ -327,12 +328,12 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
                         {computedVisits} turnos
                       </span>
                     </div>
-                    <div className="bg-slate-50 p-2 rounded-xl border border-slate-100">
+                    {!isProfessional && <div className="bg-slate-50 p-2 rounded-xl border border-slate-100">
                       <span className="text-slate-500 block text-[10px] font-bold uppercase">Facturado</span>
                       <span className="font-black text-[#1E3A8A] text-sm">
                         {formatCurrency(computedSpent, business?.currency)}
                       </span>
-                    </div>
+                    </div>}
                   </div>
                 </div>
 
@@ -346,7 +347,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
                     <FileText className="w-3.5 h-3.5" />
                     <span>Ver Ficha</span>
                   </button>
-                  {onNewAppointmentForClient && (
+                  {!isProfessional && onNewAppointmentForClient && (
                     <button
                       type="button"
                       onClick={() => onNewAppointmentForClient(client.id)}
@@ -365,7 +366,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
       )}
 
       {/* Modal for creating/editing */}
-      {isModalOpen && (
+      {!isProfessional && isModalOpen && (
         <ClientModal
           clientToEdit={clientToEdit}
           onClose={() => {

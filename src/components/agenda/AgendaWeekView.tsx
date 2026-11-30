@@ -49,7 +49,7 @@ export function AgendaWeekView({
   onNewAppointment,
   onGoToStaff,
 }: AgendaWeekViewProps) {
-  const { appointments, staff, selectedBranch, business } = useApp();
+  const { appointments, staff, selectedBranch, business, isProfessional } = useApp();
   const todayStr = getTodayDateString();
 
   const [mobileActiveDayIndex, setMobileActiveDayIndex] = useState<number>(() => {
@@ -214,14 +214,14 @@ export function AgendaWeekView({
               {weekStats.totalHours} hs
             </span>
           </div>
-          <div className="bg-slate-50 p-2 rounded-xl border border-slate-200 text-center">
+          {!isProfessional && <div className="bg-slate-50 p-2 rounded-xl border border-slate-200 text-center">
             <span className="text-[10px] uppercase font-bold text-slate-600 block">
               Facturación prevista
             </span>
             <span className="text-sm sm:text-base font-black text-emerald-800">
               {formatCurrency(weekStats.totalRevenue, business?.currency)}
             </span>
-          </div>
+          </div>}
         </div>
 
         {/* Clear Empty Week Notice when 0 turns exist */}
@@ -246,7 +246,7 @@ export function AgendaWeekView({
                   <span>Cargar Profesionales</span>
                 </button>
               )}
-              {onNewAppointment && (
+              {!isProfessional && onNewAppointment && (
                 <button
                   type="button"
                   onClick={() => onNewAppointment(currentDate)}
@@ -634,9 +634,9 @@ export function AgendaWeekView({
                               <span className="text-[11px] font-black text-[#1E3A8A] bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200">
                                 {apt.time} hs ({apt.durationMinutes || 30}m)
                               </span>
-                              <span className="font-extrabold text-xs text-[#0F172A]">
+                              {!isProfessional && <span className="font-extrabold text-xs text-[#0F172A]">
                                 {formatCurrency(apt.price, business?.currency)}
-                              </span>
+                              </span>}
                             </div>
 
                             <div className="font-black text-xs text-[#0F172A] group-hover:text-[#1E3A8A] truncate flex items-center gap-1">

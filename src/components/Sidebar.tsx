@@ -42,6 +42,7 @@ export function Sidebar({
     loginWithGoogle,
     logoutUser,
     upcomingTodayAppointments,
+    isProfessional,
   } = useApp();
 
   const { isInstallable, isInstalled, install } = usePWAInstall();
@@ -61,6 +62,7 @@ export function Sidebar({
     { id: 'exportar', label: 'Imprimir / Excel', icon: <Printer className="w-4 h-4" /> },
     { id: 'configuracion', label: 'Ajustes del Negocio', icon: <Settings className="w-4 h-4" /> },
   ];
+  const visibleNavItems = isProfessional ? navItems.filter((item) => item.id === 'agenda' || item.id === 'clientes') : navItems;
 
   // Calculate today's projected revenue
   const todayRevenue = upcomingTodayAppointments
@@ -83,7 +85,7 @@ export function Sidebar({
           </span>
         </div>
 
-        {/* Quick CTA "+ Nuevo Turno" in Sidebar */}
+        {!isProfessional && <>{/* Quick CTA "+ Nuevo Turno" in Sidebar */}
         <button
           type="button"
           onClick={onNewAppointment}
@@ -91,12 +93,12 @@ export function Sidebar({
         >
           <Plus className="w-4 h-4 stroke-[3]" />
           <span>+ Nuevo Turno</span>
-        </button>
+        </button></>}
       </div>
 
       {/* Navigation Links */}
       <nav className="flex-1 overflow-y-auto px-3.5 py-3 space-y-1.5">
-        {navItems.map((item) => {
+        {visibleNavItems.map((item) => {
           const isActive = currentTab === item.id;
           return (
             <button
@@ -128,6 +130,7 @@ export function Sidebar({
         })}
       </nav>
 
+      {!isProfessional && <>
       {/* Today Mini Summary Card */}
       <div className="p-3.5 mx-3.5 mb-2.5 rounded-2xl bg-white border-2 border-slate-200 space-y-2 shadow-2xs">
         <div className="flex items-center justify-between text-xs font-black text-[#0F172A]">
@@ -159,6 +162,7 @@ export function Sidebar({
           </div>
         </div>
       </div>
+      </>}
 
       {/* User / Account & Whitelabel Footer */}
       <div className="p-3.5 border-t border-slate-100 bg-slate-50/50 space-y-2">

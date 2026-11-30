@@ -8,6 +8,7 @@ import {
 } from '../utils/formatters';
 import { getBranchBusinessConfig } from '../utils/initialData';
 import { WhatsAppIcon } from './icons/WhatsAppIcon';
+import { useApp } from '../context/AppContext';
 
 interface WhatsAppModalProps {
   appointment: Appointment;
@@ -16,6 +17,10 @@ interface WhatsAppModalProps {
 }
 
 export function WhatsAppModal({ appointment, business, onClose }: WhatsAppModalProps) {
+  const { updateWhatsAppReminderTemplate, isAdmin } = useApp();
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [templateNotice, setTemplateNotice] = useState('');
+  const [templateError, setTemplateError] = useState('');
   const [copied, setCopied] = useState(false);
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [templateType, setTemplateType] = useState<'confirm' | 'reminder' | 'deposit' | 'reschedule'>('confirm');
@@ -37,8 +42,23 @@ export function WhatsAppModal({ appointment, business, onClose }: WhatsAppModalP
       case 'confirm':
         return `Hola ${appointment.clientName}, te confirmamos tu turno para ${appointment.serviceName} el día ${formattedDate} a las ${appointment.time} hs en *${branchName}*.\n📍 *Cómo llegar:* ${mapsUrl}\n¡Te esperamos! ✨`;
 
-      case 'reminder':
+      case 'reminder': {
+        if (business.whatsappReminderTemplate) {
+          const values: Record<string, string> = {
+            cliente: appointment.clientName,
+            fecha: formattedDate,
+            hora: appointment.time,
+            servicio: appointment.serviceName,
+            profesional: appointment.staffName,
+            sucursal: branchCfg.name,
+            direccion: branchCfg.address,
+            mapa: mapsUrl,
+            negocio: business.name,
+          };
+          return business.whatsappReminderTemplate.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => values[key] || '');
+        }
         return `🔔 *¡Hola ${appointment.clientName}!* Te recordamos tu turno programado en *${business.name}*:\n\n📅 *Fecha:* ${formattedDate}\n⏰ *Hora:* ${appointment.time} hs\n✂️ *Servicio:* ${appointment.serviceName}\n👤 *Atendido por:* ${appointment.staffName}\n📍 *Sucursal:* ${branchName}\n🗺️ *Ubicación en Google Maps:* ${mapsUrl}\n\nPor favor, responde este mensaje para confirmar tu asistencia. ¡Muchas gracias! 💕`;
+      }
 
       case 'deposit':
         return `👋 *¡Hola ${appointment.clientName}!* Para asegurar y confirmar tu turno en *${business.name}* (${branchName}) para el *${formattedDate} a las ${appointment.time} hs*, te solicitamos una seña de *${business.currency} ${appointment.depositAmount || Math.round(appointment.price * 0.3)}*.\n\n🏦 *Datos de transferencia:*\n*Alias / CBU:* ${configuredAlias}\n*Titular:* ${business.name}\n📍 *Sucursal:* ${branchName} (${mapsUrl})\n\nUna vez realizado, por favor envíanos el comprobante por acá. ¡Muchas gracias! ✨`;
@@ -56,6 +76,38 @@ export function WhatsAppModal({ appointment, business, onClose }: WhatsAppModalP
   const handleTemplateChange = (type: 'confirm' | 'reminder' | 'deposit' | 'reschedule') => {
     setTemplateType(type);
     setMessage(getTemplateText(type));
+  };
+
+  const handleSaveReminderTemplate = async () => {
+    if (!isAdmin) return;
+    setSavingTemplate(true);
+    setTemplateError('');
+    setTemplateNotice('');
+    try {
+      let reusable = message;
+      const branchCfg = getBranchBusinessConfig(business, appointment.branchId || 'sucursal_1');
+      const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(branchCfg.address + ', Argentina')}`;
+      const replacements: Array<[string, string]> = [
+        [appointment.clientName, '{{cliente}}'],
+        [formattedDate, '{{fecha}}'],
+        [appointment.time, '{{hora}}'],
+        [appointment.serviceName, '{{servicio}}'],
+        [appointment.staffName, '{{profesional}}'],
+        [branchCfg.name, '{{sucursal}}'],
+        [branchCfg.address, '{{direccion}}'],
+        [mapsUrl, '{{mapa}}'],
+        [business.name, '{{negocio}}'],
+      ];
+      replacements.forEach(([value, token]) => {
+        if (value) reusable = reusable.split(value).join(token);
+      });
+      await updateWhatsAppReminderTemplate(reusable);
+      setTemplateNotice('Plantilla guardada. Se usará en los próximos recordatorios.');
+    } catch (error) {
+      setTemplateError(error instanceof Error ? error.message : 'No se pudo guardar la plantilla.');
+    } finally {
+      setSavingTemplate(false);
+    }
   };
 
   const handleSendWhatsApp = () => {
@@ -168,6 +220,18 @@ export function WhatsAppModal({ appointment, business, onClose }: WhatsAppModalP
               onChange={(e) => setMessage(e.target.value)}
               className="w-full text-sm p-3.5 rounded-xl border-2 border-slate-300 focus:border-emerald-600 outline-none text-[#0F172A] font-semibold bg-white resize-none font-sans leading-relaxed shadow-2xs"
             />
+            {templateType === 'reminder' && isAdmin && (
+              <div className="mt-2 space-y-2">
+                <p className="text-[10px] text-slate-500 font-medium">
+                  Variables disponibles: {'{{cliente}}'}, {'{{fecha}}'}, {'{{hora}}'}, {'{{servicio}}'}, {'{{profesional}}'}, {'{{sucursal}}'}, {'{{direccion}}'}, {'{{mapa}}'}.
+                </p>
+                <button type="button" onClick={handleSaveReminderTemplate} disabled={savingTemplate} className="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-black disabled:opacity-50">
+                  {savingTemplate ? 'Guardando...' : 'Guardar como recordatorio predeterminado'}
+                </button>
+                {templateNotice && <p className="text-xs font-bold text-emerald-800">{templateNotice}</p>}
+                {templateError && <p role="alert" className="text-xs font-bold text-red-800">{templateError}</p>}
+              </div>
+            )}
           </div>
 
           {phoneError && (

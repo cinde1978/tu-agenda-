@@ -36,7 +36,7 @@ export function ClientDetailDrawer({
   onSelectAppointment,
   onNewAppointmentForClient,
 }: ClientDetailDrawerProps) {
-  const { business, allAppointments, deleteClient, staff, treatmentRecords, createTreatmentRecord } = useApp();
+  const { business, allAppointments, deleteClient, staff, treatmentRecords, createTreatmentRecord, isProfessional } = useApp();
   const [selectedWhatsAppApt, setSelectedWhatsAppApt] = useState<Appointment | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deletingClient, setDeletingClient] = useState(false);
@@ -145,6 +145,7 @@ export function ClientDetailDrawer({
               </div>
             </div>
             <div className="flex items-center gap-1.5">
+              {!isProfessional && <>
               <button
                 type="button"
                 onClick={() => onEditClient(client)}
@@ -161,6 +162,7 @@ export function ClientDetailDrawer({
               >
                 <Trash2 className="w-4 h-4" />
               </button>
+              </>}
               <button
                 type="button"
                 onClick={onClose}
@@ -172,7 +174,7 @@ export function ClientDetailDrawer({
             </div>
           </div>
 
-          {confirmingDelete && (
+          {!isProfessional && confirmingDelete && (
             <div className="mx-6 mt-4 p-4 rounded-xl bg-rose-50 border-2 border-rose-300 space-y-3">
               <div className="flex items-start gap-2.5">
                 <AlertCircle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
@@ -249,7 +251,7 @@ export function ClientDetailDrawer({
                 <div className="text-xs text-blue-500 mt-0.5">Turnos completados</div>
               </div>
 
-              <div className="p-4 rounded-xl bg-sky-50/60 border border-sky-100">
+              {!isProfessional && <div className="p-4 rounded-xl bg-sky-50/60 border border-sky-100">
                 <div className="text-xs text-sky-700 font-semibold uppercase tracking-wider mb-1">
                   Total Facturado
                 </div>
@@ -257,7 +259,7 @@ export function ClientDetailDrawer({
                   {formatCurrency(displayTotalSpent, business?.currency)}
                 </div>
                 <div className="text-xs text-sky-600 mt-0.5">Inversión acumulada</div>
-              </div>
+              </div>}
             </div>
 
             {/* Contact info */}
@@ -265,9 +267,9 @@ export function ClientDetailDrawer({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-slate-700">
                   <Phone className="w-4 h-4 text-blue-600" />
-                  <span className="font-semibold">{client.phone || 'Sin teléfono guardado'}</span>
+                  <span className="font-semibold">{!isProfessional ? (client.phone || 'Sin teléfono guardado') : 'Información de contacto protegida'}</span>
                 </div>
-                {client.phone && business && (
+                {!isProfessional && client.phone && business && (
                   <button
                     type="button"
                     onClick={() => {
@@ -304,14 +306,14 @@ export function ClientDetailDrawer({
                 )}
               </div>
 
-              {client.email && (
+              {!isProfessional && client.email && (
                 <div className="flex items-center gap-2 text-slate-600 text-xs">
                   <Mail className="w-4 h-4 text-slate-400" />
                   <span>{client.email}</span>
                 </div>
               )}
 
-              {client.birthday && (
+              {!isProfessional && client.birthday && (
                 <div className="flex items-center gap-2 text-slate-600 text-xs">
                   <Calendar className="w-4 h-4 text-slate-400" />
                   <span>Cumpleaños: {client.birthday}</span>
@@ -414,7 +416,7 @@ export function ClientDetailDrawer({
                   <Clock className="w-3.5 h-3.5 text-blue-600" />
                   Historial de Turnos ({clientAppointments.length})
                 </h4>
-                {onNewAppointmentForClient && (
+                {!isProfessional && onNewAppointmentForClient && (
                   <button
                     type="button"
                     onClick={() => {
@@ -466,7 +468,7 @@ export function ClientDetailDrawer({
                           </div>
                         </div>
 
-                        <div className="text-right">
+                        {!isProfessional && <div className="text-right">
                           <div className="font-bold text-sm text-slate-900">
                             {formatCurrency(apt.price, business?.currency)}
                           </div>
@@ -475,7 +477,7 @@ export function ClientDetailDrawer({
                               Saldo: {formatCurrency(apt.remainingBalance, business?.currency)}
                             </div>
                           )}
-                        </div>
+                        </div>}
                       </div>
                     );
                   })}

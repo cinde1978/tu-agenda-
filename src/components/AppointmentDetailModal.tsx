@@ -39,7 +39,7 @@ export function AppointmentDetailModal({
   onClose,
   onEdit,
 }: AppointmentDetailModalProps) {
-  const { business, deleteAppointment, markAppointmentCompleted, updateAppointment } = useApp();
+  const { business, deleteAppointment, cancelAppointmentSeries, markAppointmentCompleted, updateAppointment, isProfessional } = useApp();
   const aptBranchId = appointment.branchId || 'sucursal_1';
   const branchConfig = getBranchBusinessConfig(business, aptBranchId);
   const enabledPaymentMethods = branchConfig.enabledPaymentMethods;
@@ -75,6 +75,13 @@ export function AppointmentDetailModal({
     onClose();
   };
 
+  const executeCancelSeries = async () => {
+    if (!appointment.recurrenceSeriesId) return;
+    await cancelAppointmentSeries(appointment.recurrenceSeriesId, appointment.date);
+    setConfirmAction(null);
+    onClose();
+  };
+
   const executeDeleteTurn = async () => {
     setIsDeleting(true);
     await deleteAppointment(appointment.id);
@@ -100,6 +107,11 @@ export function AppointmentDetailModal({
                 <Building2 className="w-3.5 h-3.5 text-[#1E3A8A]" />
                 <span>{appointment.branchId === 'sucursal_2' ? 'Soham Rioja' : 'Soham Montevideo'}</span>
               </span>
+              {appointment.recurrenceSeriesId && (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-violet-50 text-violet-800 border border-violet-200">
+                  Repite semanalmente
+                </span>
+              )}
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
                   branchConfig.address || (aptBranchId === 'sucursal_2' ? 'Rioja 2954, Rosario' : 'Montevideo 397, Rosario')
@@ -138,13 +150,13 @@ export function AppointmentDetailModal({
                 </div>
                 <div>
                   <h4 className="font-bold text-slate-900 text-base">{appointment.clientName}</h4>
-                  <p className="text-xs text-slate-600 font-medium mt-0.5">
+                  {!isProfessional && <p className="text-xs text-slate-600 font-medium mt-0.5">
                     {appointment.clientPhone || 'Sin teléfono guardado'}
-                  </p>
+                  </p>}
                 </div>
               </div>
 
-              {business && (
+              {!isProfessional && business && (
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
@@ -227,6 +239,7 @@ export function AppointmentDetailModal({
               </div>
             )}
 
+            {!isProfessional && <>
             {/* Financial summary */}
             <div className="p-4 bg-white rounded-xl border-2 border-slate-300 space-y-2 shadow-2xs">
               <div className="flex items-center justify-between text-xs text-slate-700 font-bold">
@@ -265,6 +278,7 @@ export function AppointmentDetailModal({
               )}
             </div>
 
+            </>}
             {/* Notes if present */}
             {appointment.notes && (
               <div className="p-3 bg-slate-50 border border-slate-300 rounded-xl text-xs text-[#0F172A]">
@@ -274,7 +288,7 @@ export function AppointmentDetailModal({
             )}
 
             {/* Complete turn prompt section */}
-            {showCompletePrompt ? (
+            {!isProfessional && (showCompletePrompt ? (
               <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl space-y-3 animate-in fade-in">
                 <div className="flex items-center justify-between">
                   <h5 className="font-bold text-blue-900 text-sm flex items-center gap-1.5">
@@ -330,15 +344,15 @@ export function AppointmentDetailModal({
                   Confirmar y Registrar en Caja Diaria
                 </button>
               </div>
-            ) : null}
+            ) : null)}
 
             {/* Inline confirmation banner for cancel / delete */}
-            {confirmAction && (
+            {!isProfessional && confirmAction && (
               <div className="p-3.5 bg-rose-50 border-2 border-rose-400 rounded-xl space-y-2.5 animate-in fade-in">
                 <p className="text-xs font-black text-[#0F172A]">
                   {confirmAction === 'delete'
                     ? '¿Deseás eliminar permanentemente este turno de la agenda?'
-                    : '¿Deseás marcar este turno como cancelado?'}
+                    : appointment.recurrenceSeriesId ? '¿Querés cancelar solo esta fecha o detener toda la serie semanal?' : '¿Deseás marcar este turno como cancelado?'}
                 </p>
                 <div className="flex items-center justify-end gap-2">
                   <button
@@ -354,14 +368,23 @@ export function AppointmentDetailModal({
                     onClick={confirmAction === 'delete' ? executeDeleteTurn : executeCancelTurn}
                     className="px-4 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-black cursor-pointer shadow-xs border border-red-800 disabled:opacity-50"
                   >
-                    {confirmAction === 'delete' ? 'Confirmar eliminación' : 'Confirmar cancelación'}
+                    {confirmAction === 'delete' ? 'Confirmar eliminación' : appointment.recurrenceSeriesId ? 'Cancelar solo este turno' : 'Confirmar cancelación'}
                   </button>
+                  {confirmAction === 'cancel' && appointment.recurrenceSeriesId && (
+                    <button
+                      type="button"
+                      onClick={executeCancelSeries}
+                      className="px-4 py-1.5 rounded-lg bg-rose-950 hover:bg-black text-white text-xs font-black cursor-pointer shadow-xs border border-rose-950"
+                    >
+                      Cancelar todos los próximos
+                    </button>
+                  )}
                 </div>
               </div>
             )}
 
             {/* Action buttons inside body */}
-            {!showCompletePrompt && !confirmAction && (
+            {!isProfessional && !showCompletePrompt && !confirmAction && (
               <div className="grid grid-cols-2 gap-2 pt-2">
                 {appointment.status !== 'completado' && (
                   <button
@@ -377,22 +400,24 @@ export function AppointmentDetailModal({
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => setConfirmAction('delete')}
-                  disabled={isDeleting}
-                  className="p-2.5 bg-red-700 hover:bg-red-800 active:bg-red-900 text-white border-2 border-red-800 font-black text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer disabled:opacity-50"
-                >
-                  <Trash2 className="w-3.5 h-3.5 stroke-[2.5]" />
-                  <span>Eliminar Turno</span>
-                </button>
+                {!appointment.recurrenceSeriesId && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAction('delete')}
+                    disabled={isDeleting}
+                    className="p-2.5 bg-red-700 hover:bg-red-800 active:bg-red-900 text-white border-2 border-red-800 font-black text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 stroke-[2.5]" />
+                    <span>Eliminar Turno</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
 
           {/* Sticky Bottom Footer - Always Accessible on Mobile and Desktop */}
           <div className="p-3.5 sm:p-4 bg-slate-100 border-t-2 border-slate-300 flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2">
+            {!isProfessional && <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -416,10 +441,10 @@ export function AppointmentDetailModal({
                   <span className="hidden sm:inline">Cancelar</span>
                 </button>
               )}
-            </div>
+            </div>}
 
             <div className="flex items-center gap-2">
-              {business && (
+              {!isProfessional && business && (
                 <button
                   type="button"
                   onClick={() => {

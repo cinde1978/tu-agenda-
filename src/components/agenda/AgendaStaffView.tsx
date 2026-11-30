@@ -162,6 +162,7 @@ export function AgendaStaffView({
     selectedBranch,
     setSelectedBranch,
     business,
+    isProfessional,
   } = useApp();
 
   const [localSubMode, setLocalSubMode] = useState<StaffSubMode>(staffSubMode);
@@ -531,7 +532,7 @@ export function AgendaStaffView({
               <Plus className="w-3.5 h-3.5 stroke-[3]" />
               <span>Agregar Profesional</span>
             </button>
-            {onNewAppointment && (
+            {!isProfessional && onNewAppointment && (
               <button
                 type="button"
                 onClick={onNewAppointment}
@@ -895,7 +896,7 @@ export function AgendaStaffView({
                               <span className="text-[9px] font-black text-slate-600 bg-slate-100 px-1 rounded">
                                 {branchTag}
                               </span>
-                              <span>{formatCurrency(apt.price, business?.currency)}</span>
+                              {!isProfessional && <span>{formatCurrency(apt.price, business?.currency)}</span>}
                             </div>
                           </div>
                         </div>

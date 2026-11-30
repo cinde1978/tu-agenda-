@@ -27,7 +27,7 @@ import { getTodayDateString } from './utils/initialData';
 import { Sparkles, LogIn, Plus, X, Award } from 'lucide-react';
 
 function MainAppContent() {
-  const { user, loginWithGoogle, business, unreadRemindersCount, staff, hasFirestoreError } = useApp();
+  const { user, loginWithGoogle, business, unreadRemindersCount, staff, hasFirestoreError, recurringSeriesWarning, isProfessional } = useApp();
 
   const [currentTab, setCurrentTab] = useState<ViewTab>('agenda');
   const [settingsRequest, setSettingsRequest] = useState<{ tab: SettingsSubTab; seq: number }>({
@@ -48,6 +48,14 @@ function MainAppContent() {
       setCurrentDate(nextDate);
     }
   };
+
+  React.useEffect(() => {
+    if (isProfessional && currentTab !== 'agenda' && currentTab !== 'clientes') setCurrentTab('agenda');
+  }, [isProfessional, currentTab]);
+
+  React.useEffect(() => {
+    if (isProfessional && agendaMode === 'staff') setAgendaMode('dia');
+  }, [isProfessional, agendaMode]);
 
   // Reset staff filter if deleted
   React.useEffect(() => {
@@ -83,6 +91,7 @@ function MainAppContent() {
     clientId?: string,
     branchId?: BranchId
   ) => {
+    if (isProfessional) return;
     setAppointmentToEdit(null);
     if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
       setCurrentDate(date);
@@ -168,16 +177,25 @@ function MainAppContent() {
           </div>
         )}
 
+        {user && recurringSeriesWarning && (
+          <div role="status" className="mx-4 mt-3 rounded-xl border border-blue-300 bg-blue-50 px-4 py-3 text-sm text-blue-950 shadow-sm">
+            <strong className="block font-black">Aviso sobre la repetición semanal</strong>
+            <span className="mt-1 block break-words">{recurringSeriesWarning}</span>
+          </div>
+        )}
+
         {/* Main Workspace Body with safe bottom padding for mobile navigation */}
         <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 pb-28 lg:pb-8 space-y-6">
           {currentTab === 'agenda' && (
             <div className="space-y-6">
+              {!isProfessional && <>
               {/* Upcoming Appointments of the Day Widget */}
               <UpcomingTodayWidget
                 onSelectAppointment={(apt) => setSelectedAppointmentForDetail(apt)}
                 onOpenWhatsApp={(apt) => setAppointmentForWhatsApp(apt)}
                 onNewAppointment={() => handleOpenNewAppointment()}
               />
+              </>}
 
               {/* Agenda Navigation Bar */}
               <AgendaHeader
@@ -306,10 +324,10 @@ function MainAppContent() {
                   setCurrentTab('configuracion');
                 }}
                 className="inline-flex items-center gap-1.5 text-[11px] font-black text-[#0F172A] bg-amber-50 hover:bg-amber-100 px-3 py-1 rounded-lg border border-[#D4AF37] transition-colors cursor-pointer"
-                title="Ver suscripción comercial: 7 días de prueba gratuita y luego $45.000 por mes"
+                title="Ver suscripción comercial: 7 días de prueba gratuita y luego $55.000 por mes"
               >
                 <Award className="w-3.5 h-3.5 text-[#9A7B1C] shrink-0" />
-                <span>Suscripción: 7 días gratis · $45.000/mes</span>
+                <span>Suscripción: 7 días gratis · $55.000/mes</span>
               </button>
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#0F172A] bg-white px-3 py-1 rounded-lg border border-slate-200">
                 <span className="w-2 h-2 rounded-full bg-[#D4AF37]" />
@@ -321,7 +339,7 @@ function MainAppContent() {
       </div>
 
       {/* Floating Action Button for Mobile screens (shown only on Agenda tab so it doesn't overlap tables) */}
-      {currentTab === 'agenda' && (
+      {!isProfessional && currentTab === 'agenda' && (
         <div className="fixed lg:hidden bottom-20 right-4 z-30">
           <button
             type="button"
@@ -336,7 +354,7 @@ function MainAppContent() {
       )}
 
       {/* Modals */}
-      {isAppointmentModalOpen && (
+      {!isProfessional && isAppointmentModalOpen && (
         <AppointmentModal
           initialDate={safeCurrentDate}
           initialTime={slotInitialTime}
