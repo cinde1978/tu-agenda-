@@ -429,6 +429,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setIsLoadingData(true);
     setHasFirestoreError(null);
     setTreatmentRecords([]);
+    if (isProfessional) {
+      setCashMovements([]);
+      setRawGiftCards([]);
+      setResources([]);
+    }
 
     const bizDocRef = doc(db, 'businesses', currentBusinessId);
     const subcollectionUnsubs: (() => void)[] = [];
