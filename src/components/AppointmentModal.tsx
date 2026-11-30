@@ -149,6 +149,7 @@ export function AppointmentModal({
     appointmentToEdit?.date || initialDate || getTodayDateString()
   );
   const [time, setTime] = useState(appointmentToEdit?.time || initialTime || '');
+  const [repeatWeekly, setRepeatWeekly] = useState(false);
   const [durationMinutes, setDurationMinutes] = useState(
     appointmentToEdit?.durationMinutes ||
       services.find((s) => s.active)?.durationMinutes ||
@@ -850,6 +851,7 @@ export function AppointmentModal({
           status,
           paymentMethod,
           notes,
+          recurrenceType: repeatWeekly && status !== 'cancelado' && status !== 'completado' ? 'weekly' : undefined,
         });
 
         if (registerDepositInCash && depositAmount > 0) {
@@ -881,6 +883,7 @@ export function AppointmentModal({
           resourceId: resourceId || undefined,
           resourceName: resObj ? resObj.name : undefined,
           giftCardCode: giftCardCode.trim() || undefined,
+          ...(repeatWeekly && status !== 'cancelado' && status !== 'completado' ? { recurrenceSeriesId: `series_${newId}`, recurrenceType: 'weekly' as const } : {}),
           date,
           time,
           durationMinutes: Number(durationMinutes),
@@ -1615,6 +1618,23 @@ export function AppointmentModal({
               </div>
             )}
           </div>
+
+          {!appointmentToEdit && status !== 'cancelado' && status !== 'completado' && (
+            <div className="p-3 rounded-xl border-2 border-blue-200 bg-blue-50/60 space-y-1">
+              <label className="flex items-center gap-2 text-sm font-black text-[#0F172A] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={repeatWeekly}
+                  onChange={(event) => setRepeatWeekly(event.target.checked)}
+                  className="w-4 h-4 accent-blue-700"
+                />
+                Repetir cada semana hasta cancelar
+              </label>
+              <p className="pl-6 text-[11px] text-slate-600">
+                Todos los {dayName} a las {time || 'hora elegida'}. Podés cancelar una sola fecha o detener toda la serie.
+              </p>
+            </div>
+          )}
 
           {/* ========================================================= */}
           {/* PASO 6: PRECIOS, SEÑA Y SALDO                             */}
