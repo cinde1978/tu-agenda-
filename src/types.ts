@@ -55,6 +55,7 @@ export interface Business {
   developerName?: string; // Strictly fixed: "Iris Quiroz"
   tagline?: string;
   whatsappReminderTemplate?: string;
+  professionalProjectionReady?: boolean;
   cleanStartVersion?: string;
   createdAt: string;
   updatedAt: string;
