@@ -141,7 +141,7 @@ export function AgendaMonthView({
                   <span>Cargar Profesionales</span>
                 </button>
               )}
-              {onNewAppointment && (
+              {!isProfessional && onNewAppointment && (
                 <button
                   type="button"
                   onClick={() => onNewAppointment(safeDate)}
