@@ -58,7 +58,6 @@ service cloud.firestore {
         && resource.data.ownerId == '7s53P27wzQWuTYCbDxvCSlIM58n2'
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['whatsappReminderTemplate', 'updatedAt'])
-        && request.resource.data.diff(resource.data).affectedKeys().hasAny(['whatsappReminderTemplate'])
         && request.resource.data.whatsappReminderTemplate is string
         && request.resource.data.whatsappReminderTemplate.size() <= 2000
         && request.resource.data.updatedAt is string
