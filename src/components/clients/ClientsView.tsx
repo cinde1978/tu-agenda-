@@ -91,7 +91,9 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
             </span>
           </div>
           <p className="text-xs text-slate-600 font-medium mt-1">
-            Gestión independiente de clientes: agrega, edita, consulta y busca clientes sin necesidad de agendar un turno
+            {isProfessional
+              ? 'Consulta fichas compartidas y registra las sesiones de tratamiento realizadas.'
+              : 'Gestión independiente de clientes: agrega, edita, consulta y busca clientes sin necesidad de agendar un turno.'}
           </p>
         </div>
 
