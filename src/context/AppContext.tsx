@@ -846,6 +846,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             setIsLoadingData(false);
             return;
           }
+          setHasFirestoreError(null);
           setBusiness(sanitizeBusinessConfig(snap.data() as Business));
           attachSubcollections();
         },
