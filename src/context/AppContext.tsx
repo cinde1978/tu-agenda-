@@ -986,7 +986,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       bizDocRef,
       async (snap) => {
         if (snap.exists()) {
-          const remoteBiz = snap.data() as Business;
+          const remoteBiz = { ...snap.data(), id: currentBusinessId } as Business;
           setBusiness(sanitizeBusinessConfig(remoteBiz));
           try {
             await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), { professionalProjectionReady: false }, { merge: true });
