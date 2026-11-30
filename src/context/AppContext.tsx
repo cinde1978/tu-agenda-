@@ -88,10 +88,23 @@ function toPublicBusinessInfo(business: Business): Business {
       enabledPaymentMethods: [],
     };
   });
-  return {
+
+  const removeUndefined = (value: any): any => {
+    if (Array.isArray(value)) return value.map(removeUndefined);
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(
+        Object.entries(value)
+          .filter(([, item]) => item !== undefined)
+          .map(([key, item]) => [key, removeUndefined(item)])
+      );
+    }
+    return value;
+  };
+
+  const publicInfo = {
     id: business.id,
     ownerId: business.ownerId,
-    name: business.name,
+    name: business.name || 'Tu Agenda Lista',
     category: business.category,
     phone: business.phone,
     address: business.address,
@@ -109,6 +122,8 @@ function toPublicBusinessInfo(business: Business): Business {
     updatedAt: business.updatedAt,
     professionalProjectionReady: true,
   };
+
+  return removeUndefined(publicInfo) as Business;
 }
 
 const projectionSyncQueues = new Map<string, Promise<void>>();
