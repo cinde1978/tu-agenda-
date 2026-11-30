@@ -532,7 +532,7 @@ export function AgendaStaffView({
               <Plus className="w-3.5 h-3.5 stroke-[3]" />
               <span>Agregar Profesional</span>
             </button>
-            {onNewAppointment && (
+            {!isProfessional && onNewAppointment && (
               <button
                 type="button"
                 onClick={onNewAppointment}
