@@ -63,7 +63,7 @@ const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
 const OWNER_WHATSAPP_DISPLAY = '3413540643';
 const OWNER_WHATSAPP_WA = '5493413540643';
 const SUBSCRIPTION_WHATSAPP_URL = `https://wa.me/${OWNER_WHATSAPP_WA}?text=${encodeURIComponent(
-  'Hola Iris, quiero contratar la suscripción mensual de $45.000 de Tu Agenda Lista.'
+  'Hola Iris, quiero contratar la suscripción mensual de $55.000 de Tu Agenda Lista.'
 )}`;
 const CONSULTATION_WHATSAPP_URL = `https://wa.me/${OWNER_WHATSAPP_WA}?text=${encodeURIComponent(
   'Hola Iris, quiero realizar una consulta comercial sobre Tu Agenda Lista.'
@@ -467,11 +467,11 @@ export function SettingsView({ initialTab = 'suscripcion', focusSeq }: SettingsV
               </div>
 
               <h2 className="text-xl sm:text-2xl font-black text-[#0F172A] tracking-tight">
-                Suscripción Comercial: 7 días de prueba gratuita y luego $45.000 por mes
+                Suscripción Comercial: 7 días de prueba gratuita y luego $55.000 por mes
               </h2>
 
               <p className="text-sm font-semibold text-slate-700 leading-relaxed">
-                Probá todas las herramientas de gestión del sistema sin cargo durante 7 días. Al finalizar el período de prueba, el valor del plan mensual es de <strong className="font-black text-[#0F172A]">$45.000 por mes</strong>. La contratación y todas las consultas comerciales se coordinan directamente por el WhatsApp comercial de la propietaria (<strong className="font-black text-[#0F172A]">{OWNER_WHATSAPP_DISPLAY}</strong>).
+                Probá todas las herramientas de gestión del sistema sin cargo durante 7 días. Al finalizar el período de prueba, el valor del plan mensual es de <strong className="font-black text-[#0F172A]">$55.000 por mes</strong>. La contratación y todas las consultas comerciales se coordinan directamente por el WhatsApp comercial de la propietaria (<strong className="font-black text-[#0F172A]">{OWNER_WHATSAPP_DISPLAY}</strong>).
               </p>
             </div>
 
@@ -483,7 +483,7 @@ export function SettingsView({ initialTab = 'suscripcion', focusSeq }: SettingsV
                 className="px-5 py-3 bg-[#1E3A8A] hover:bg-[#172554] text-white rounded-xl text-xs sm:text-sm font-black shadow-sm transition-colors flex items-center justify-center gap-2.5 cursor-pointer"
               >
                 <WhatsAppIcon size={18} variant="monochrome" className="text-white" />
-                <span>Contratar Plan ($45.000 / mes)</span>
+                <span>Contratar Plan ($55.000 / mes)</span>
                 <ExternalLink className="w-3.5 h-3.5 opacity-90 shrink-0" />
               </a>
 
@@ -516,7 +516,7 @@ export function SettingsView({ initialTab = 'suscripcion', focusSeq }: SettingsV
                 <DollarSign className="w-4 h-4 text-[#D4AF37] shrink-0" />
                 <span>Abono Mensual</span>
               </div>
-              <p className="text-lg font-black text-[#0F172A]">$45.000 por mes</p>
+              <p className="text-lg font-black text-[#0F172A]">$55.000 por mes</p>
               <p className="text-xs font-semibold text-slate-700 leading-relaxed">
                 Valor mensual luego de los 7 días de prueba gratuita, sin débitos automáticos ni costos ocultos.
               </p>
