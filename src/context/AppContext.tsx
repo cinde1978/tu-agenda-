@@ -1164,6 +1164,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             recurrenceSeriesId: seriesId,
             recurrenceType: 'weekly',
             ...(week > 0 ? {
+              giftCardCode: undefined,
               depositAmount: 0,
               remainingBalance: Number(newApt.price || 0),
               paymentMethod: 'pendiente' as const,
@@ -1183,7 +1184,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           branchId: newApt.branchId,
           resourceId: newApt.resourceId,
           resourceName: newApt.resourceName,
-          giftCardCode: newApt.giftCardCode,
           recurrenceType: 'weekly',
           date: newApt.date,
           time: newApt.time,
