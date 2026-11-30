@@ -197,7 +197,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
                           {client.name}
                         </h4>
                         <div className="flex items-center gap-2 flex-wrap mt-0.5">
-                          {client.phone && (
+                          {!isProfessional === false && client.phone && (
                             <span className="text-xs text-slate-600 flex items-center gap-1 font-bold">
                               <Phone className="w-3 h-3 text-slate-400" />
                               <span>{client.phone}</span>
