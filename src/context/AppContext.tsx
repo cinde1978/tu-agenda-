@@ -489,6 +489,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let subcollectionsAttached = false;
     let isCancelled = false;
     let recoveryAttempted = false;
+    let recurringSyncAttempted = false;
 
     // Recover browser-local records only for the two authorized Soham accounts.
     // Each cloud collection is checked first and is imported only when completely empty.
@@ -578,6 +579,103 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const detail = error instanceof Error ? error.message : String(error);
         setHasFirestoreError(`No se pudo completar la recuperación local. No cierres esta sesión ni borres los datos del navegador. Detalle: ${detail}`);
         console.error('Local recovery could not be completed', error);
+      }
+    };
+
+    const syncRecurringAppointments = async () => {
+      if (recurringSyncAttempted || isCancelled || isProfessional) return;
+      recurringSyncAttempted = true;
+      const seriesSnapshot = await getDocs(collection(db, `businesses/${currentBusinessId}/appointmentSeries`));
+      if (seriesSnapshot.empty) return;
+      const [appointmentsSnapshot, staffSnapshot] = await Promise.all([
+        getDocs(collection(db, `businesses/${currentBusinessId}/appointments`)),
+        getDocs(collection(db, `businesses/${currentBusinessId}/staff`)),
+      ]);
+      const existingAppointments = appointmentsSnapshot.docs.map((record) => record.data() as Appointment);
+      const existingIds = new Set(appointmentsSnapshot.docs.map((record) => record.id));
+      const availableStaff = staffSnapshot.docs.map((record) => normalizeStaffMember(record.data() as StaffMember));
+      const horizon = addDaysToDateString(getTodayDateString(), 365);
+      const today = getTodayDateString();
+
+      for (const seriesDoc of seriesSnapshot.docs) {
+        if (isCancelled) return;
+        const series = seriesDoc.data() as AppointmentSeries;
+        if (!series.active || !series.generatedThrough || series.generatedThrough >= horizon) continue;
+        const template = series.appointment;
+        const chosenStaff = availableStaff.find((member) => member.id === template.staffId);
+        let cursor = series.generatedThrough;
+        let generatedThrough = cursor;
+        const missingOccurrences: Appointment[] = [];
+        const checkedAppointments = [...existingAppointments];
+
+        while (true) {
+          const nextDate = addDaysToDateString(cursor, 7);
+          if (nextDate > horizon) break;
+          cursor = nextDate;
+          generatedThrough = nextDate;
+          const occurrenceId = `apt_${series.id}_${nextDate.replace(/-/g, '')}`;
+          if (existingIds.has(occurrenceId)) continue;
+          if (!chosenStaff) {
+            console.warn('Weekly appointment series skipped because its professional no longer exists:', series.id, nextDate);
+            continue;
+          }
+          const availability = checkStaffAvailability(
+            chosenStaff,
+            nextDate,
+            template.time,
+            template.durationMinutes,
+            template.branchId || 'sucursal_1',
+            checkedAppointments
+          );
+          if (!availability.available) {
+            console.warn('Weekly appointment occurrence skipped because the professional is unavailable:', series.id, nextDate, availability.message);
+            continue;
+          }
+          if (template.resourceId) {
+            const slotStart = timeToMinutes(template.time);
+            const slotEnd = slotStart + template.durationMinutes;
+            const resourceConflict = checkedAppointments.find((appointment) => {
+              if (appointment.status === 'cancelado' || appointment.date !== nextDate || appointment.resourceId !== template.resourceId) return false;
+              const start = timeToMinutes(appointment.time);
+              const end = start + (appointment.durationMinutes || 30);
+              return Math.max(slotStart, start) < Math.min(slotEnd, end);
+            });
+            if (resourceConflict) {
+              console.warn('Weekly appointment occurrence skipped because its resource is occupied:', series.id, nextDate);
+              continue;
+            }
+          }
+          const occurrence: Appointment = {
+            ...template,
+            id: occurrenceId,
+            businessId: currentBusinessId,
+            date: nextDate,
+            recurrenceSeriesId: series.id,
+            recurrenceType: 'weekly',
+            depositAmount: 0,
+            remainingBalance: Number(template.price || 0),
+            paymentMethod: 'pendiente',
+            createdAt: today,
+            updatedAt: today,
+          };
+          missingOccurrences.push(occurrence);
+          checkedAppointments.push(occurrence);
+          existingIds.add(occurrenceId);
+        }
+
+        if (generatedThrough !== series.generatedThrough) {
+          for (let offset = 0; offset < missingOccurrences.length; offset += 400) {
+            const batch = writeBatch(db);
+            missingOccurrences.slice(offset, offset + 400).forEach((occurrence) => {
+              batch.set(doc(db, `businesses/${currentBusinessId}/appointments`, occurrence.id), occurrence);
+            });
+            await batch.commit();
+          }
+          await updateDoc(doc(db, `businesses/${currentBusinessId}/appointmentSeries`, series.id), {
+            generatedThrough,
+            updatedAt: today,
+          });
+        }
       }
     };
 
@@ -756,6 +854,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (snap.exists()) {
           const remoteBiz = snap.data() as Business;
           setBusiness(sanitizeBusinessConfig(remoteBiz));
+          void syncRecurringAppointments().catch((error) => console.warn('Could not extend weekly appointment series', error));
           void setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), toPublicBusinessInfo(remoteBiz), { merge: true })
             .catch((error) => console.warn('Could not sync safe professional business profile', error));
           await recoverLocalRecords();
