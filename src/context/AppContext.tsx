@@ -724,6 +724,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         )
       );
 
+      if (!isProfessional) {
       const servicesRef = collection(db, `businesses/${currentBusinessId}/services`);
       subcollectionUnsubs.push(
         onSnapshot(
@@ -738,6 +739,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         )
       );
+
+      }
 
       const staffRef = collection(db, `businesses/${currentBusinessId}/staff`);
       subcollectionUnsubs.push(
