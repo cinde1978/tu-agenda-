@@ -36,7 +36,7 @@ export const AgendaHeader: React.FC<AgendaHeaderProps> = ({
   onNewAppointment,
   onNavigate,
 }) => {
-  const { staff, selectedBranch } = useApp();
+  const { staff, selectedBranch, isProfessional } = useApp();
 
   const handleNavigate = (direction: 'prev' | 'next' | 'today') => {
     if (onNavigate) {
@@ -259,7 +259,7 @@ export const AgendaHeader: React.FC<AgendaHeaderProps> = ({
             Mes
           </button>
 
-          <button
+          {!isProfessional && <button
             type="button"
             onClick={() => onModeChange('staff')}
             className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer border-2 ${
@@ -269,11 +269,11 @@ export const AgendaHeader: React.FC<AgendaHeaderProps> = ({
             }`}
           >
             Staff
-          </button>
+          </button>}
         </div>
 
         {/* New Appointment Button */}
-        {onNewAppointment && (
+        {!isProfessional && onNewAppointment && (
           <button
             type="button"
             onClick={onNewAppointment}
