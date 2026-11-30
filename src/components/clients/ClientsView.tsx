@@ -219,7 +219,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    {!isProfessional && <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => {
@@ -242,10 +242,10 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
-                    </div>
+                    </div>}
                   </div>
 
-                  {confirmDeleteId === client.id && (
+                  {!isProfessional && confirmDeleteId === client.id && (
                     <div className="mb-3 p-3 bg-rose-50 border-2 border-rose-400 rounded-xl space-y-2 animate-in fade-in">
                       <div className="flex items-start gap-2 text-xs text-[#0F172A]">
                         <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -327,12 +327,12 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
                         {computedVisits} turnos
                       </span>
                     </div>
-                    <div className="bg-slate-50 p-2 rounded-xl border border-slate-100">
+                    {!isProfessional && <div className="bg-slate-50 p-2 rounded-xl border border-slate-100">
                       <span className="text-slate-500 block text-[10px] font-bold uppercase">Facturado</span>
                       <span className="font-black text-[#1E3A8A] text-sm">
                         {formatCurrency(computedSpent, business?.currency)}
                       </span>
-                    </div>
+                    </div>}
                   </div>
                 </div>
 
@@ -346,7 +346,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
                     <FileText className="w-3.5 h-3.5" />
                     <span>Ver Ficha</span>
                   </button>
-                  {onNewAppointmentForClient && (
+                  {!isProfessional && onNewAppointmentForClient && (
                     <button
                       type="button"
                       onClick={() => onNewAppointmentForClient(client.id)}
