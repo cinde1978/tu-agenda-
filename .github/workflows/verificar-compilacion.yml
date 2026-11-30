@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - mejoras-secretaria-nov-2026
+      - mejoras-soham-profesionales-recurrentes
   workflow_dispatch:
 
 permissions:
