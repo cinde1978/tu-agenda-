@@ -385,7 +385,7 @@ export function AgendaDayView({
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              {onGoToStaff && (
+              {!isProfessional && onGoToStaff && (
                 <button
                   type="button"
                   onClick={onGoToStaff}
@@ -395,7 +395,7 @@ export function AgendaDayView({
                   <span>Cargar Profesionales</span>
                 </button>
               )}
-              {onNewAppointment && (
+              {!isProfessional && onNewAppointment && (
                 <button
                   type="button"
                   onClick={onNewAppointment}
