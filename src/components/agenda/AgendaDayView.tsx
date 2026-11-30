@@ -664,7 +664,7 @@ export function AgendaDayView({
                         >
                           {status.label}
                         </span>
-                        {apt.clientPhone && (
+                        {!isProfessional && apt.clientPhone && (
                           <button
                             type="button"
                             onClick={(e) => {
