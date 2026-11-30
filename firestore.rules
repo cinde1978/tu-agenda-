@@ -32,8 +32,13 @@ service cloud.firestore {
     }
 
     match /businesses/{businessId} {
-      allow get: if canReadSharedBusiness(businessId)
-        && resource.data.ownerId == '7s53P27wzQWuTYCbDxvCSlIM58n2';
+      allow get: if signedIn()
+        && resource.data.ownerId == '7s53P27wzQWuTYCbDxvCSlIM58n2'
+        && (
+          request.auth.uid == resource.data.ownerId
+          || request.auth.uid == 'mPGgPnM9mgf4T1TjWKVhII6bONZ2'
+          || isProfessional()
+        );
       allow list: if signedIn() && resource.data.ownerId == request.auth.uid;
       allow create: if signedIn()
   && validId(businessId)
