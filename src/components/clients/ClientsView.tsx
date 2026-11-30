@@ -203,7 +203,7 @@ export function ClientsView({ onSelectAppointment, onNewAppointmentForClient }: 
                               <span>{client.phone}</span>
                             </span>
                           )}
-                          {cleanWa && (
+                          {!isProfessional && cleanWa && (
                             <a
                               href={`https://wa.me/${cleanWa}`}
                               target="_blank"
