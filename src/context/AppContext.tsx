@@ -592,6 +592,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       recurringSyncAttempted = true;
       const seriesSnapshot = await getDocs(collection(db, `businesses/${currentBusinessId}/appointmentSeries`));
       if (seriesSnapshot.empty) return;
+      const horizon = addDaysToDateString(getTodayDateString(), 365);
+      const pendingSeriesDocs = seriesSnapshot.docs.filter((record) => {
+        const series = record.data() as AppointmentSeries;
+        return series.active && Boolean(series.generatedThrough) && series.generatedThrough < horizon;
+      });
+      if (pendingSeriesDocs.length === 0) return;
       const [appointmentsSnapshot, staffSnapshot] = await Promise.all([
         getDocs(collection(db, `businesses/${currentBusinessId}/appointments`)),
         getDocs(collection(db, `businesses/${currentBusinessId}/staff`)),
@@ -599,13 +605,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const existingAppointments = appointmentsSnapshot.docs.map((record) => record.data() as Appointment);
       const existingIds = new Set(appointmentsSnapshot.docs.map((record) => record.id));
       const availableStaff = staffSnapshot.docs.map((record) => normalizeStaffMember(record.data() as StaffMember));
-      const horizon = addDaysToDateString(getTodayDateString(), 365);
       const today = getTodayDateString();
 
-      for (const seriesDoc of seriesSnapshot.docs) {
+      for (const seriesDoc of pendingSeriesDocs) {
         if (isCancelled) return;
         const series = seriesDoc.data() as AppointmentSeries;
-        if (!series.active || !series.generatedThrough || series.generatedThrough >= horizon) continue;
         const template = series.appointment;
         const chosenStaff = availableStaff.find((member) => member.id === template.staffId);
         let cursor = series.generatedThrough;
