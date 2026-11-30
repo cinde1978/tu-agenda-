@@ -978,6 +978,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const remoteBiz = snap.data() as Business;
           setBusiness(sanitizeBusinessConfig(remoteBiz));
           try {
+            await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), { professionalProjectionReady: false }, { merge: true });
             await Promise.all([
               syncProfessionalProjection(currentBusinessId, 'clients', 'professionalClients', projectProfessionalClient),
               syncProfessionalProjection(currentBusinessId, 'staff', 'professionalStaff', projectProfessionalStaff),
