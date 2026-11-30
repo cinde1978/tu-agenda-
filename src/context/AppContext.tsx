@@ -373,6 +373,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return `biz_${user.uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 20)}`;
   }, [user]);
 
+  useEffect(() => {
+    if (isProfessional) setSelectedBranch('ambas');
+  }, [isProfessional, setSelectedBranch]);
+
   // Load from LocalStorage if not signed in
   useEffect(() => {
     if (authLoading) return;
