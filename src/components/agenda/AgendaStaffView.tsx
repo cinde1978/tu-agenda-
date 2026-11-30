@@ -162,6 +162,7 @@ export function AgendaStaffView({
     selectedBranch,
     setSelectedBranch,
     business,
+    isProfessional,
   } = useApp();
 
   const [localSubMode, setLocalSubMode] = useState<StaffSubMode>(staffSubMode);
@@ -895,7 +896,7 @@ export function AgendaStaffView({
                               <span className="text-[9px] font-black text-slate-600 bg-slate-100 px-1 rounded">
                                 {branchTag}
                               </span>
-                              <span>{formatCurrency(apt.price, business?.currency)}</span>
+                              {!isProfessional && <span>{formatCurrency(apt.price, business?.currency)}</span>}
                             </div>
                           </div>
                         </div>
