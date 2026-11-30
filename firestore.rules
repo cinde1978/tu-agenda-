@@ -65,7 +65,7 @@ service cloud.firestore {
       allow delete: if false;
       match /{collection}/{itemId} {
         allow read: if validId(itemId) && (
-          (canOperate(businessId) && collection in ['clients','services','staff','appointments','cashMovements','giftCards','resources','treatmentRecords','publicInfo'])
+          (canOperate(businessId) && collection in ['clients','services','staff','appointments','cashMovements','giftCards','resources','treatmentRecords','publicInfo','appointmentSeries'])
           || (isProfessional()
             && get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == '7s53P27wzQWuTYCbDxvCSlIM58n2'
             && ((collection == 'publicInfo' && itemId == 'profile')
