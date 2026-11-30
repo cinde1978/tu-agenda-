@@ -416,7 +416,7 @@ export function ClientDetailDrawer({
                   <Clock className="w-3.5 h-3.5 text-blue-600" />
                   Historial de Turnos ({clientAppointments.length})
                 </h4>
-                {onNewAppointmentForClient && (
+                {!isProfessional && onNewAppointmentForClient && (
                   <button
                     type="button"
                     onClick={() => {
