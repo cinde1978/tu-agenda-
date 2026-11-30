@@ -53,6 +53,10 @@ function MainAppContent() {
     if (isProfessional && currentTab !== 'agenda' && currentTab !== 'clientes') setCurrentTab('agenda');
   }, [isProfessional, currentTab]);
 
+  React.useEffect(() => {
+    if (isProfessional && agendaMode === 'staff') setAgendaMode('dia');
+  }, [isProfessional, agendaMode]);
+
   // Reset staff filter if deleted
   React.useEffect(() => {
     if (selectedStaffId !== 'todos' && !staff.some((s) => s.id === selectedStaffId)) {
