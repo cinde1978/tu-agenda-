@@ -259,7 +259,7 @@ export const AgendaHeader: React.FC<AgendaHeaderProps> = ({
             Mes
           </button>
 
-          <button
+          {!isProfessional && <button
             type="button"
             onClick={() => onModeChange('staff')}
             className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer border-2 ${
@@ -269,7 +269,7 @@ export const AgendaHeader: React.FC<AgendaHeaderProps> = ({
             }`}
           >
             Staff
-          </button>
+          </button>}
         </div>
 
         {/* New Appointment Button */}
