@@ -335,7 +335,7 @@ export function AppointmentDetailModal({
             ) : null}
 
             {/* Inline confirmation banner for cancel / delete */}
-            {confirmAction && (
+            {!isProfessional && confirmAction && (
               <div className="p-3.5 bg-rose-50 border-2 border-rose-400 rounded-xl space-y-2.5 animate-in fade-in">
                 <p className="text-xs font-black text-[#0F172A]">
                   {confirmAction === 'delete'
@@ -363,7 +363,7 @@ export function AppointmentDetailModal({
             )}
 
             {/* Action buttons inside body */}
-            {!showCompletePrompt && !confirmAction && (
+            {!isProfessional && !showCompletePrompt && !confirmAction && (
               <div className="grid grid-cols-2 gap-2 pt-2">
                 {appointment.status !== 'completado' && (
                   <button
