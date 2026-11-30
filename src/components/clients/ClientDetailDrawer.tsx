@@ -267,7 +267,7 @@ export function ClientDetailDrawer({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-slate-700">
                   <Phone className="w-4 h-4 text-blue-600" />
-                  <span className="font-semibold">{client.phone || 'Sin teléfono guardado'}</span>
+                  <span className="font-semibold">{!isProfessional ? (client.phone || 'Sin teléfono guardado') : 'Información de contacto protegida'}</span>
                 </div>
                 {!isProfessional && client.phone && business && (
                   <button
@@ -306,14 +306,14 @@ export function ClientDetailDrawer({
                 )}
               </div>
 
-              {client.email && (
+              {!isProfessional && client.email && (
                 <div className="flex items-center gap-2 text-slate-600 text-xs">
                   <Mail className="w-4 h-4 text-slate-400" />
                   <span>{client.email}</span>
                 </div>
               )}
 
-              {client.birthday && (
+              {!isProfessional && client.birthday && (
                 <div className="flex items-center gap-2 text-slate-600 text-xs">
                   <Calendar className="w-4 h-4 text-slate-400" />
                   <span>Cumpleaños: {client.birthday}</span>
