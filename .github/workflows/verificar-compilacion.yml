@@ -5,6 +5,7 @@ on:
     branches:
       - mejoras-secretaria-nov-2026
       - mejoras-soham-profesionales-recurrentes
+      - integracion-soham-segura
   workflow_dispatch:
 
 permissions:
