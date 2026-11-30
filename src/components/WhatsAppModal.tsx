@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useApp } from '../context/AppContext';
 import { X, Copy, Check, AlertCircle } from 'lucide-react';
 import { Appointment, Business } from '../types';
 import {
@@ -17,32 +16,12 @@ interface WhatsAppModalProps {
 }
 
 export function WhatsAppModal({ appointment, business, onClose }: WhatsAppModalProps) {
-  const { updateBusiness } = useApp();
   const [copied, setCopied] = useState(false);
-  const [isSavingTemplate, setIsSavingTemplate] = useState(false);
-  const [templateSaved, setTemplateSaved] = useState(false);
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [templateType, setTemplateType] = useState<'confirm' | 'reminder' | 'deposit' | 'reschedule'>('confirm');
 
   const cleanPhone = cleanPhoneForWhatsApp(appointment.clientPhone, business.phoneCountryPrefix || '+54');
   const formattedDate = formatDateSpanishLong(appointment.date);
-
-  const fillTemplate = (template: string) => {
-    const targetBranch = appointment.branchId || 'sucursal_1';
-    const branchCfg = getBranchBusinessConfig(business, targetBranch);
-    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(branchCfg.address + ', Argentina')}`;
-    const values: Record<string, string> = {
-      cliente: appointment.clientName,
-      fecha: formattedDate,
-      hora: appointment.time,
-      servicio: appointment.serviceName,
-      profesional: appointment.staffName,
-      sucursal: branchCfg.name,
-      direccion: branchCfg.address,
-      mapa: mapsUrl,
-    };
-    return template.replace(/\{\{(cliente|fecha|hora|servicio|profesional|sucursal|direccion|mapa)\}\}/g, (_match, key: string) => values[key] || '');
-  };
 
   const getTemplateText = (type: string) => {
     const targetBranch = appointment.branchId || 'sucursal_1';
@@ -59,8 +38,7 @@ export function WhatsAppModal({ appointment, business, onClose }: WhatsAppModalP
         return `Hola ${appointment.clientName}, te confirmamos tu turno para ${appointment.serviceName} el día ${formattedDate} a las ${appointment.time} hs en *${branchName}*.\n📍 *Cómo llegar:* ${mapsUrl}\n¡Te esperamos! ✨`;
 
       case 'reminder':
-        if (business.whatsappReminderTemplate) return business.whatsappReminderTemplate;
-        return `🔔 *¡Hola {{cliente}}!* Te recordamos tu turno programado en *${business.name}*:\n\n📅 *Fecha:* {{fecha}}\n⏰ *Hora:* {{hora}} hs\n✂️ *Servicio:* {{servicio}}\n👤 *Atendido por:* {{profesional}}\n📍 *Sucursal:* {{sucursal}} ({{direccion}})\n🗺️ *Ubicación en Google Maps:* {{mapa}}\n\nPor favor, responde este mensaje para confirmar tu asistencia. ¡Muchas gracias! 💕`;
+        return `🔔 *¡Hola ${appointment.clientName}!* Te recordamos tu turno programado en *${business.name}*:\n\n📅 *Fecha:* ${formattedDate}\n⏰ *Hora:* ${appointment.time} hs\n✂️ *Servicio:* ${appointment.serviceName}\n👤 *Atendido por:* ${appointment.staffName}\n📍 *Sucursal:* ${branchName}\n🗺️ *Ubicación en Google Maps:* ${mapsUrl}\n\nPor favor, responde este mensaje para confirmar tu asistencia. ¡Muchas gracias! 💕`;
 
       case 'deposit':
         return `👋 *¡Hola ${appointment.clientName}!* Para asegurar y confirmar tu turno en *${business.name}* (${branchName}) para el *${formattedDate} a las ${appointment.time} hs*, te solicitamos una seña de *${business.currency} ${appointment.depositAmount || Math.round(appointment.price * 0.3)}*.\n\n🏦 *Datos de transferencia:*\n*Alias / CBU:* ${configuredAlias}\n*Titular:* ${business.name}\n📍 *Sucursal:* ${branchName} (${mapsUrl})\n\nUna vez realizado, por favor envíanos el comprobante por acá. ¡Muchas gracias! ✨`;
@@ -86,13 +64,13 @@ export function WhatsAppModal({ appointment, business, onClose }: WhatsAppModalP
       setPhoneError('El cliente no tiene un teléfono válido registrado.');
       return;
     }
-    const encoded = encodeURIComponent(fillTemplate(message));
+    const encoded = encodeURIComponent(message);
     const url = `https://wa.me/${cleanPhone}?text=${encoded}`;
     openExternalUrlSafely(url);
   };
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(fillTemplate(message));
+    navigator.clipboard.writeText(message);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -191,32 +169,6 @@ export function WhatsAppModal({ appointment, business, onClose }: WhatsAppModalP
               className="w-full text-sm p-3.5 rounded-xl border-2 border-slate-300 focus:border-emerald-600 outline-none text-[#0F172A] font-semibold bg-white resize-none font-sans leading-relaxed shadow-2xs"
             />
           </div>
-
-          {templateType === 'reminder' && (
-            <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-              <p className="text-[11px] leading-relaxed text-emerald-950">Para que el mensaje se adapte a cada clienta, podés usar los campos: {'{{cliente}}'}, {'{{fecha}}'}, {'{{hora}}'}, {'{{servicio}}'}, {'{{profesional}}'}, {'{{sucursal}}'}, {'{{direccion}}'} y {'{{mapa}}'}.</p>
-              <button
-                type="button"
-                disabled={isSavingTemplate || !message.trim()}
-                onClick={async () => {
-                  setIsSavingTemplate(true);
-                  setTemplateSaved(false);
-                  try {
-                    await updateBusiness({ whatsappReminderTemplate: message });
-                    setTemplateSaved(true);
-                  } catch (error) {
-                    setPhoneError(error instanceof Error ? error.message : 'No se pudo guardar el mensaje predeterminado.');
-                  } finally {
-                    setIsSavingTemplate(false);
-                  }
-                }}
-                className="rounded-lg border border-emerald-700 bg-white px-3 py-2 text-xs font-black text-emerald-900 disabled:opacity-50"
-              >
-                {isSavingTemplate ? 'Guardando...' : 'Guardar como recordatorio predeterminado'}
-              </button>
-              {templateSaved && <p className="text-xs font-bold text-emerald-800">Mensaje predeterminado guardado.</p>}
-            </div>
-          )}
 
           {phoneError && (
             <div className="p-3 bg-rose-50 border-2 border-rose-300 rounded-xl text-rose-950 font-bold text-xs flex items-center gap-2">
