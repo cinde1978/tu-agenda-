@@ -306,10 +306,10 @@ function MainAppContent() {
                   setCurrentTab('configuracion');
                 }}
                 className="inline-flex items-center gap-1.5 text-[11px] font-black text-[#0F172A] bg-amber-50 hover:bg-amber-100 px-3 py-1 rounded-lg border border-[#D4AF37] transition-colors cursor-pointer"
-                title="Ver suscripción comercial: 7 días de prueba gratuita y luego $45.000 por mes"
+                title="Ver suscripción comercial: 7 días de prueba gratuita y luego $55.000 por mes"
               >
                 <Award className="w-3.5 h-3.5 text-[#9A7B1C] shrink-0" />
-                <span>Suscripción: 7 días gratis · $45.000/mes</span>
+                <span>Suscripción: 7 días gratis · $55.000/mes</span>
               </button>
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#0F172A] bg-white px-3 py-1 rounded-lg border border-slate-200">
                 <span className="w-2 h-2 rounded-full bg-[#D4AF37]" />
