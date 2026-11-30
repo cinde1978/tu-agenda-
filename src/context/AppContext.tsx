@@ -70,7 +70,10 @@ function toPublicBusinessInfo(business: Business): Business {
     const config = business.branchSettings?.[branchId];
     if (!config) return;
     safeBranchSettings[branchId] = {
-      ...config,
+      name: config.name,
+      address: config.address,
+      phone: config.phone,
+      whatsapp: config.whatsapp,
       cbuAlias: '',
       mercadoPagoAlias: '',
       mercadoPagoCvu: '',
