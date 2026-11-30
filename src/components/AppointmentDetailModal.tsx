@@ -400,15 +400,17 @@ export function AppointmentDetailModal({
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => setConfirmAction('delete')}
-                  disabled={isDeleting}
-                  className="p-2.5 bg-red-700 hover:bg-red-800 active:bg-red-900 text-white border-2 border-red-800 font-black text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer disabled:opacity-50"
-                >
-                  <Trash2 className="w-3.5 h-3.5 stroke-[2.5]" />
-                  <span>Eliminar Turno</span>
-                </button>
+                {!appointment.recurrenceSeriesId && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAction('delete')}
+                    disabled={isDeleting}
+                    className="p-2.5 bg-red-700 hover:bg-red-800 active:bg-red-900 text-white border-2 border-red-800 font-black text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 stroke-[2.5]" />
+                    <span>Eliminar Turno</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
