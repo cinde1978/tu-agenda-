@@ -107,10 +107,9 @@ function toPublicBusinessInfo(business: Business): Business {
     tagline: business.tagline,
     createdAt: business.createdAt,
     updatedAt: business.updatedAt,
+    professionalProjectionReady: true,
   };
 }
-
-type ProjectionSourceDoc = { id: string; data: () => Record<string, any> };
 
 const projectionSyncQueues = new Map<string, Promise<void>>();
 
@@ -949,8 +948,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const unsubPublicInfo = onSnapshot(
         publicInfoRef,
         (snap) => {
-          if (!snap.exists()) {
-            setHasFirestoreError('La cuenta profesional todavía no tiene disponible el perfil compartido. Pedile a la secretaria que abra la agenda con su cuenta para sincronizarlo.');
+          if (!snap.exists() || snap.data()?.professionalProjectionReady !== true) {
+            setHasFirestoreError('La vista segura para profesionales todavía no está preparada. Esperá a que Iris o la secretaria abra la agenda administrativa y complete la sincronización.');
             setIsLoadingData(false);
             return;
           }
