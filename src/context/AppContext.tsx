@@ -1167,14 +1167,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             }
           }
 
+          const occurrenceBase: Appointment = { ...newApt };
+          if (week > 0) delete occurrenceBase.giftCardCode;
           const occurrence: Appointment = {
-            ...newApt,
+            ...occurrenceBase,
             id: week === 0 ? id : `apt_${seriesId}_${occurrenceDate.replace(/-/g, '')}`,
             date: occurrenceDate,
             recurrenceSeriesId: seriesId,
             recurrenceType: 'weekly',
             ...(week > 0 ? {
-              giftCardCode: undefined,
               depositAmount: 0,
               remainingBalance: Number(newApt.price || 0),
               paymentMethod: 'pendiente' as const,
