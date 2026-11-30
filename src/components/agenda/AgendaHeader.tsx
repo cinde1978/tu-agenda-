@@ -36,7 +36,7 @@ export const AgendaHeader: React.FC<AgendaHeaderProps> = ({
   onNewAppointment,
   onNavigate,
 }) => {
-  const { staff, selectedBranch } = useApp();
+  const { staff, selectedBranch, isProfessional } = useApp();
 
   const handleNavigate = (direction: 'prev' | 'next' | 'today') => {
     if (onNavigate) {
@@ -273,7 +273,7 @@ export const AgendaHeader: React.FC<AgendaHeaderProps> = ({
         </div>
 
         {/* New Appointment Button */}
-        {onNewAppointment && (
+        {!isProfessional && onNewAppointment && (
           <button
             type="button"
             onClick={onNewAppointment}
