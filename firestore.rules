@@ -60,7 +60,7 @@ service cloud.firestore {
       );
       allow delete: if false;
       match /{collection}/{itemId} {
-        allow read: if validId(itemId) && (
+        allow read: if (
           (canOperate(businessId) && collection in ['clients','services','staff','appointments','cashMovements','giftCards','resources','treatmentRecords','publicInfo','appointmentSeries','professionalClients','professionalStaff','professionalAppointments'])
           || (isProfessional()
             && get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == '7s53P27wzQWuTYCbDxvCSlIM58n2'
