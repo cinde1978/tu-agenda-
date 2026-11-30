@@ -246,7 +246,7 @@ export function AgendaWeekView({
                   <span>Cargar Profesionales</span>
                 </button>
               )}
-              {onNewAppointment && (
+              {!isProfessional && onNewAppointment && (
                 <button
                   type="button"
                   onClick={() => onNewAppointment(currentDate)}
