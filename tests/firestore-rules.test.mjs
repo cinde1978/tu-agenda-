@@ -41,6 +41,12 @@ before(async () => {
       id: 'appointment-1', businessId, clientName: 'Cliente de prueba',
       price: 50000, depositAmount: 10000,
     });
+    await db.doc(`businesses/${businessId}/treatmentRecords/existing-record`).set({
+      id: 'existing-record', businessId, clientId: 'client-1', date: '2026-11-29',
+      professionalId: 'staff-1', professionalName: 'Profesional de prueba',
+      treatmentName: 'Maderoterapia', zones: 'Piernas', observations: 'Registro existente',
+      createdAt: '2026-11-29T12:00:00.000Z',
+    });
     await db.doc(`businesses/${businessId}/professionalClients/client-1`).set({
       id: 'client-1', businessId, name: 'Cliente de prueba', notes: 'Nota compartida',
     });
