@@ -269,7 +269,7 @@ export function ClientDetailDrawer({
                   <Phone className="w-4 h-4 text-blue-600" />
                   <span className="font-semibold">{client.phone || 'Sin teléfono guardado'}</span>
                 </div>
-                {client.phone && business && (
+                {!isProfessional && client.phone && business && (
                   <button
                     type="button"
                     onClick={() => {
