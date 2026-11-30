@@ -54,6 +54,7 @@ export interface Business {
   themeName?: string; // e.g. "Oro & Obsidian Luxury"
   developerName?: string; // Strictly fixed: "Iris Quiroz"
   tagline?: string;
+  whatsappReminderTemplate?: string;
   cleanStartVersion?: string;
   createdAt: string;
   updatedAt: string;
