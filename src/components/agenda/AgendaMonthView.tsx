@@ -32,7 +32,7 @@ export function AgendaMonthView({
   onNewAppointment,
   onGoToStaff,
 }: AgendaMonthViewProps) {
-  const { appointments, staff, selectedBranch, business } = useApp();
+  const { appointments, staff, selectedBranch, business, isProfessional } = useApp();
   const todayStr = getTodayDateString();
 
   const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(currentDate)
@@ -324,7 +324,7 @@ export function AgendaMonthView({
               </div>
 
               {/* Day scheduled total */}
-              {dayRevenue > 0 && (
+              {!isProfessional && dayRevenue > 0 && (
                 <div className="text-[10px] font-black text-emerald-800 text-right mt-auto">
                   {formatCurrency(dayRevenue, business?.currency)}
                 </div>
