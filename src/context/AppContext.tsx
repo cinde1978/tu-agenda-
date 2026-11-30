@@ -176,10 +176,15 @@ async function syncProfessionalProjection(
     const source = await getDocs(collection(db, `businesses/${businessId}/${sourceName}`));
     const target = await getDocs(collection(db, `businesses/${businessId}/${targetName}`));
     const sourceIds = new Set(source.docs.map((item) => item.id));
-    const operations: Array<{ id: string; data?: Record<string, any> }> = source.docs.map((item) => ({
-      id: item.id,
-      data: projector(item.id, businessId, item.data()),
-    }));
+    const targetById = new Map(target.docs.map((item) => [item.id, item.data()]));
+    const operations: Array<{ id: string; data?: Record<string, any> }> = [];
+    source.docs.forEach((item) => {
+      const projected = projector(item.id, businessId, item.data());
+      const existing = targetById.get(item.id);
+      if (!existing || JSON.stringify(existing) !== JSON.stringify(projected)) {
+        operations.push({ id: item.id, data: projected });
+      }
+    });
     target.docs.forEach((item) => {
       if (!sourceIds.has(item.id)) operations.push({ id: item.id });
     });
