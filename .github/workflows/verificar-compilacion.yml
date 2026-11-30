@@ -1,4 +1,4 @@
-name: Verificar compilacion
+name: Verificar compilacion y seguridad
 
 on:
   push:
@@ -26,3 +26,12 @@ jobs:
         run: npm run lint
       - name: Compilar aplicacion
         run: npm run build
+      - name: Configurar Java para el emulador
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Instalar herramientas de pruebas de Firebase
+        run: npm install --no-save --no-audit --no-fund firebase-tools @firebase/rules-unit-testing
+      - name: Probar reglas de seguridad de Firestore
+        run: npx firebase emulators:exec --only firestore --project demo-tu-agenda-profesionales "node --test tests/firestore-rules.test.mjs"
