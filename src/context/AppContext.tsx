@@ -1278,6 +1278,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!chosenStaff) throw new Error('Seleccioná un profesional para crear una repetición semanal.');
         const seriesId = `series_${id}`;
         const occurrences: Appointment[] = [];
+        const skippedSeriesDates: string[] = [];
 
         for (let week = 0; week <= 52; week++) {
           const occurrenceDate = addDaysToDateString(aptData.date, week * 7);
@@ -1291,7 +1292,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               [...rawAppointments, ...occurrences]
             );
             if (!availability.available) {
-              throw new Error(`No se pudo crear la repetición semanal porque ${chosenStaff.name} no está disponible el ${occurrenceDate}. ${availability.message || ''}`);
+              skippedSeriesDates.push(occurrenceDate);
+              continue;
             }
             if (aptData.resourceId) {
               const slotStart = timeToMinutes(aptData.time);
@@ -1303,7 +1305,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 return Math.max(slotStart, aStart) < Math.min(slotEnd, aEnd);
               });
               if (resourceConflict) {
-                throw new Error(`No se pudo repetir semanalmente: el recurso ya está reservado el ${occurrenceDate} a las ${resourceConflict.time} hs.`);
+                skippedSeriesDates.push(occurrenceDate);
+                continue;
               }
             }
           }
@@ -1377,6 +1380,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const existing = new Set(prev.map((appointment) => appointment.id));
           return [...occurrences.filter((appointment) => !existing.has(appointment.id)), ...prev];
         });
+        if (skippedSeriesDates.length > 0) {
+          setHasFirestoreError(`La repetición semanal se creó, pero se omitieron ${skippedSeriesDates.length} fecha(s) por falta de disponibilidad de la profesional o de la cabina. Revisá esos días: ${skippedSeriesDates.slice(0, 4).join(', ')}.`);
+        }
       } else {
         if (user && currentBusinessId) {
           try {
