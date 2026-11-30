@@ -1241,6 +1241,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [currentBusinessId, user]
   );
 
+  const cancelAppointmentSeries = useCallback(
+    async (seriesId: string, fromDate: string) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
+      requireCloudSession(user, currentBusinessId);
+      if (!seriesId || !/^\\d{4}-\\d{2}-\\d{2}$/.test(fromDate)) {
+        throw new Error('No se pudo identificar la serie semanal que querés cancelar.');
+      }
+      const today = getTodayDateString();
+      const futureOccurrences = rawAppointments.filter(
+        (appointment) =>
+          appointment.recurrenceSeriesId === seriesId
+          && appointment.date >= fromDate
+          && appointment.status !== 'cancelado'
+          && appointment.status !== 'completado'
+      );
+      const batch = writeBatch(db);
+      batch.update(doc(db, `businesses/${currentBusinessId}/appointmentSeries`, seriesId), {
+        active: false,
+        updatedAt: today,
+      });
+      futureOccurrences.forEach((appointment) => {
+        batch.update(doc(db, `businesses/${currentBusinessId}/appointments`, appointment.id), {
+          status: 'cancelado',
+          updatedAt: today,
+        });
+      });
+      try {
+        await batch.commit();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `businesses/${currentBusinessId}/appointmentSeries/${seriesId}`);
+        throw error;
+      }
+      setAppointments((previous) => previous.map((appointment) =>
+        appointment.recurrenceSeriesId === seriesId
+          && appointment.date >= fromDate
+          && appointment.status !== 'completado'
+          ? { ...appointment, status: 'cancelado', updatedAt: today }
+          : appointment
+      ));
+    },
+    [currentBusinessId, user, rawAppointments, isProfessional]
+  );
+
   const markAppointmentCompleted = useCallback(
     async (apt: Appointment, collectedRemaining: number, paymentMethod: Appointment['paymentMethod']) => {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
@@ -2190,6 +2233,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     createAppointment,
     updateAppointment,
     deleteAppointment,
+    cancelAppointmentSeries,
     markAppointmentCompleted,
     createClient,
     treatmentRecords,
