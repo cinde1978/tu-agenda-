@@ -39,7 +39,7 @@ export function AppointmentDetailModal({
   onClose,
   onEdit,
 }: AppointmentDetailModalProps) {
-  const { business, deleteAppointment, markAppointmentCompleted, updateAppointment, isProfessional } = useApp();
+  const { business, deleteAppointment, cancelAppointmentSeries, markAppointmentCompleted, updateAppointment, isProfessional } = useApp();
   const aptBranchId = appointment.branchId || 'sucursal_1';
   const branchConfig = getBranchBusinessConfig(business, aptBranchId);
   const enabledPaymentMethods = branchConfig.enabledPaymentMethods;
@@ -71,6 +71,13 @@ export function AppointmentDetailModal({
       ...appointment,
       status: 'cancelado',
     });
+    setConfirmAction(null);
+    onClose();
+  };
+
+  const executeCancelSeries = async () => {
+    if (!appointment.recurrenceSeriesId) return;
+    await cancelAppointmentSeries(appointment.recurrenceSeriesId, appointment.date);
     setConfirmAction(null);
     onClose();
   };
@@ -340,7 +347,7 @@ export function AppointmentDetailModal({
                 <p className="text-xs font-black text-[#0F172A]">
                   {confirmAction === 'delete'
                     ? '¿Deseás eliminar permanentemente este turno de la agenda?'
-                    : '¿Deseás marcar este turno como cancelado?'}
+                    : appointment.recurrenceSeriesId ? '¿Querés cancelar solo esta fecha o detener toda la serie semanal?' : '¿Deseás marcar este turno como cancelado?'}
                 </p>
                 <div className="flex items-center justify-end gap-2">
                   <button
@@ -356,8 +363,17 @@ export function AppointmentDetailModal({
                     onClick={confirmAction === 'delete' ? executeDeleteTurn : executeCancelTurn}
                     className="px-4 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-black cursor-pointer shadow-xs border border-red-800 disabled:opacity-50"
                   >
-                    {confirmAction === 'delete' ? 'Confirmar eliminación' : 'Confirmar cancelación'}
+                    {confirmAction === 'delete' ? 'Confirmar eliminación' : appointment.recurrenceSeriesId ? 'Cancelar solo este turno' : 'Confirmar cancelación'}
                   </button>
+                  {confirmAction === 'cancel' && appointment.recurrenceSeriesId && (
+                    <button
+                      type="button"
+                      onClick={executeCancelSeries}
+                      className="px-4 py-1.5 rounded-lg bg-rose-950 hover:bg-black text-white text-xs font-black cursor-pointer shadow-xs border border-rose-950"
+                    >
+                      Cancelar todos los próximos
+                    </button>
+                  )}
                 </div>
               </div>
             )}
