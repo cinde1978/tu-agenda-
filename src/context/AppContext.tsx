@@ -947,7 +947,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Appointments actions
   const createAppointment = useCallback(
-    async (aptData: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt'>): Promise<string> => {
+    async (aptData: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'recurrenceSeriesId'>): Promise<string> => {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const id = createRecordId('apt');
@@ -955,9 +955,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const targetBranch: BranchId = aptData.branchId || activeSingleBranch;
       const duration = Math.max(5, Number(aptData.durationMinutes || 30));
       const targetStatus = aptData.status || 'confirmado';
+      const chosenStaff = staff.find((s) => s.id === aptData.staffId);
 
       if (targetStatus !== 'cancelado') {
-        const chosenStaff = staff.find((s) => s.id === aptData.staffId);
         if (!chosenStaff) {
           throw new Error('Debes seleccionar un profesional válido y disponible.');
         }
@@ -1008,6 +1008,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...(aptData.resourceId ? { resourceId: aptData.resourceId } : {}),
         ...(aptData.resourceName ? { resourceName: aptData.resourceName } : {}),
         ...(aptData.giftCardCode ? { giftCardCode: aptData.giftCardCode } : {}),
+        ...(aptData.recurrenceType === 'weekly' ? { recurrenceType: 'weekly' as const } : {}),
         date: aptData.date,
         time: aptData.time,
         durationMinutes: duration,
@@ -1023,30 +1024,134 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
       const newApt: Appointment = JSON.parse(JSON.stringify(rawApt));
 
-      if (user && currentBusinessId) {
-        try {
-          await setDoc(doc(db, `businesses/${currentBusinessId}/appointments`, id), newApt);
-        } catch (err) {
-          handleFirestoreError(err, OperationType.CREATE, `businesses/${currentBusinessId}/appointments/${id}`);
+      if (aptData.recurrenceType === 'weekly' && targetStatus !== 'cancelado') {
+        if (!chosenStaff) throw new Error('Seleccioná un profesional para crear una repetición semanal.');
+        const seriesId = `series_${id}`;
+        const occurrences: Appointment[] = [];
+
+        for (let week = 0; week <= 52; week++) {
+          const occurrenceDate = addDaysToDateString(aptData.date, week * 7);
+          if (week > 0) {
+            const availability = checkStaffAvailability(
+              chosenStaff,
+              occurrenceDate,
+              aptData.time,
+              duration,
+              targetBranch,
+              [...rawAppointments, ...occurrences]
+            );
+            if (!availability.available) {
+              throw new Error(`No se pudo crear la repetición semanal porque ${chosenStaff.name} no está disponible el ${occurrenceDate}. ${availability.message || ''}`);
+            }
+            if (aptData.resourceId) {
+              const slotStart = timeToMinutes(aptData.time);
+              const slotEnd = slotStart + duration;
+              const resourceConflict = [...rawAppointments, ...occurrences].find((a) => {
+                if (a.status === 'cancelado' || a.date !== occurrenceDate || a.resourceId !== aptData.resourceId) return false;
+                const aStart = timeToMinutes(a.time);
+                const aEnd = aStart + (a.durationMinutes || 30);
+                return Math.max(slotStart, aStart) < Math.min(slotEnd, aEnd);
+              });
+              if (resourceConflict) {
+                throw new Error(`No se pudo repetir semanalmente: el recurso ya está reservado el ${occurrenceDate} a las ${resourceConflict.time} hs.`);
+              }
+            }
+          }
+
+          const occurrence: Appointment = {
+            ...newApt,
+            id: week === 0 ? id : `apt_${seriesId}_${occurrenceDate.replace(/-/g, '')}`,
+            date: occurrenceDate,
+            recurrenceSeriesId: seriesId,
+            recurrenceType: 'weekly',
+            ...(week > 0 ? {
+              depositAmount: 0,
+              remainingBalance: Number(newApt.price || 0),
+              paymentMethod: 'pendiente' as const,
+            } : {}),
+          };
+          occurrences.push(occurrence);
         }
+
+        const seriesTemplate: AppointmentSeries['appointment'] = {
+          clientId: newApt.clientId,
+          clientName: newApt.clientName,
+          clientPhone: newApt.clientPhone,
+          staffId: newApt.staffId,
+          staffName: newApt.staffName,
+          serviceId: newApt.serviceId,
+          serviceName: newApt.serviceName,
+          branchId: newApt.branchId,
+          resourceId: newApt.resourceId,
+          resourceName: newApt.resourceName,
+          giftCardCode: newApt.giftCardCode,
+          recurrenceType: 'weekly',
+          date: newApt.date,
+          time: newApt.time,
+          durationMinutes: newApt.durationMinutes,
+          price: newApt.price,
+          depositAmount: 0,
+          remainingBalance: newApt.price,
+          color: newApt.color,
+          status: newApt.status,
+          paymentMethod: 'pendiente',
+          notes: newApt.notes,
+        };
+        const seriesRecord: AppointmentSeries = {
+          id: seriesId,
+          businessId: currentBusinessId,
+          appointment: seriesTemplate,
+          startDate: aptData.date,
+          generatedThrough: occurrences[occurrences.length - 1].date,
+          active: true,
+          createdAt: today,
+          updatedAt: today,
+        };
+
+        if (user && currentBusinessId) {
+          try {
+            const batch = writeBatch(db);
+            batch.set(doc(db, `businesses/${currentBusinessId}/appointmentSeries`, seriesId), seriesRecord);
+            occurrences.forEach((occurrence) => {
+              batch.set(doc(db, `businesses/${currentBusinessId}/appointments`, occurrence.id), occurrence);
+            });
+            await batch.commit();
+          } catch (err) {
+            handleFirestoreError(err, OperationType.CREATE, `businesses/${currentBusinessId}/appointmentSeries/${seriesId}`);
+            throw err;
+          }
+        }
+
+        setAppointments((prev) => {
+          const existing = new Set(prev.map((appointment) => appointment.id));
+          return [...occurrences.filter((appointment) => !existing.has(appointment.id)), ...prev];
+        });
+      } else {
+        if (user && currentBusinessId) {
+          try {
+            await setDoc(doc(db, `businesses/${currentBusinessId}/appointments`, id), newApt);
+          } catch (err) {
+            handleFirestoreError(err, OperationType.CREATE, `businesses/${currentBusinessId}/appointments/${id}`);
+            throw err;
+          }
+        }
+
+        setAppointments((prev) => {
+          if (prev.some((a) => a.id === id)) return prev;
+          return [newApt, ...prev];
+        });
       }
 
-      setAppointments((prev) => {
-        if (prev.some((a) => a.id === id)) return prev;
-        return [newApt, ...prev];
-      });
-
-      // Switch active branch if viewing a single branch and booked into the other branch
       if (selectedBranch !== 'ambas' && targetBranch !== selectedBranch) {
         setSelectedBranch(targetBranch);
       }
 
       return id;
     },
-    [currentBusinessId, user, selectedBranch, activeSingleBranch, setSelectedBranch, staff, rawAppointments, resources]
+    [currentBusinessId, user, selectedBranch, activeSingleBranch, setSelectedBranch, staff, rawAppointments, resources, isProfessional]
   );
 
-  const updateAppointment = useCallback(
+    const updateAppointment = useCallback(
     async (apt: Appointment) => {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
