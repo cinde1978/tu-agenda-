@@ -27,7 +27,7 @@ import { getTodayDateString } from './utils/initialData';
 import { Sparkles, LogIn, Plus, X, Award } from 'lucide-react';
 
 function MainAppContent() {
-  const { user, loginWithGoogle, business, unreadRemindersCount, staff, hasFirestoreError } = useApp();
+  const { user, loginWithGoogle, business, unreadRemindersCount, staff, hasFirestoreError, isProfessional } = useApp();
 
   const [currentTab, setCurrentTab] = useState<ViewTab>('agenda');
   const [settingsRequest, setSettingsRequest] = useState<{ tab: SettingsSubTab; seq: number }>({
@@ -48,6 +48,10 @@ function MainAppContent() {
       setCurrentDate(nextDate);
     }
   };
+
+  React.useEffect(() => {
+    if (isProfessional && currentTab !== 'agenda' && currentTab !== 'clientes') setCurrentTab('agenda');
+  }, [isProfessional, currentTab]);
 
   // Reset staff filter if deleted
   React.useEffect(() => {
@@ -83,6 +87,7 @@ function MainAppContent() {
     clientId?: string,
     branchId?: BranchId
   ) => {
+    if (isProfessional) return;
     setAppointmentToEdit(null);
     if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
       setCurrentDate(date);
@@ -321,7 +326,7 @@ function MainAppContent() {
       </div>
 
       {/* Floating Action Button for Mobile screens (shown only on Agenda tab so it doesn't overlap tables) */}
-      {currentTab === 'agenda' && (
+      {!isProfessional && currentTab === 'agenda' && (
         <div className="fixed lg:hidden bottom-20 right-4 z-30">
           <button
             type="button"
@@ -336,7 +341,7 @@ function MainAppContent() {
       )}
 
       {/* Modals */}
-      {isAppointmentModalOpen && (
+      {!isProfessional && isAppointmentModalOpen && (
         <AppointmentModal
           initialDate={safeCurrentDate}
           initialTime={slotInitialTime}
