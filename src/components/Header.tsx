@@ -28,7 +28,7 @@ export function Header({
   currentTab,
   onSelectTab,
 }: HeaderProps) {
-  const { business, selectedBranch, setSelectedBranch, branches } = useApp();
+  const { business, selectedBranch, setSelectedBranch, branches, isProfessional } = useApp();
   const { isInstallable, install } = usePWAInstall();
   const [showInstallHelp, setShowInstallHelp] = useState(false);
   const todayStr = getTodayDateString();
@@ -156,7 +156,10 @@ export function Header({
         {/* Mobile / Tablet Section Navigation Strip (when desktop sidebar is hidden) */}
         <div className="lg:hidden border-t border-slate-200 bg-white px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto">
           {(
-            [
+            (isProfessional ? [
+              { id: 'agenda', label: 'Agenda' },
+              { id: 'clientes', label: 'Clientes' },
+            ] : [
               { id: 'agenda', label: 'Agenda' },
               { id: 'clientes', label: 'Clientes' },
               { id: 'servicios', label: 'Servicios' },
