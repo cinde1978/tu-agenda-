@@ -150,9 +150,9 @@ export function AppointmentDetailModal({
                 </div>
                 <div>
                   <h4 className="font-bold text-slate-900 text-base">{appointment.clientName}</h4>
-                  <p className="text-xs text-slate-600 font-medium mt-0.5">
+                  {!isProfessional && <p className="text-xs text-slate-600 font-medium mt-0.5">
                     {appointment.clientPhone || 'Sin teléfono guardado'}
-                  </p>
+                  </p>}
                 </div>
               </div>
 
