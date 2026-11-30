@@ -709,6 +709,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const existingIds = new Set(appointmentsSnapshot.docs.map((record) => record.id));
       const availableStaff = staffSnapshot.docs.map((record) => normalizeStaffMember(record.data() as StaffMember));
       const today = getTodayDateString();
+      const seriesWarnings: string[] = [];
 
       for (const seriesDoc of pendingSeriesDocs) {
         if (isCancelled) return;
@@ -793,9 +794,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           });
           existingAppointments.push(...missingOccurrences);
           if (skippedDates.length > 0) {
-            setHasFirestoreError(`La serie semanal de ${template.clientName} omitió ${skippedDates.length} fecha(s) por falta de disponibilidad o recurso ocupado. Revisá esos días en la agenda: ${skippedDates.slice(0, 4).join(', ')}.`);
+            seriesWarnings.push(`${template.clientName}: ${skippedDates.length} fecha(s) omitida(s) (${skippedDates.slice(0, 3).join(', ')}).`);
           }
         }
+      }
+      if (seriesWarnings.length > 0) {
+        setRecurringSeriesWarning(`Algunas fechas de turnos semanales no se generaron por falta de disponibilidad: ${seriesWarnings.slice(0, 5).join(' ')}`);
       }
     };
 
