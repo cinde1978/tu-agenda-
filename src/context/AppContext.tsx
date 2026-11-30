@@ -329,6 +329,7 @@ interface AppContextType {
   branches: Branch[];
   isLoadingData: boolean;
   hasFirestoreError: string | null;
+  recurringSeriesWarning: string | null;
   unreadRemindersCount: number;
   upcomingTodayAppointments: Appointment[];
   // Actions
@@ -426,6 +427,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [hasFirestoreError, setHasFirestoreError] = useState<string | null>(null);
+  const [recurringSeriesWarning, setRecurringSeriesWarning] = useState<string | null>(null);
 
   // Test Firestore connection on boot
   useEffect(() => {
@@ -1381,7 +1383,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return [...occurrences.filter((appointment) => !existing.has(appointment.id)), ...prev];
         });
         if (skippedSeriesDates.length > 0) {
-          setHasFirestoreError(`La repetición semanal se creó, pero se omitieron ${skippedSeriesDates.length} fecha(s) por falta de disponibilidad de la profesional o de la cabina. Revisá esos días: ${skippedSeriesDates.slice(0, 4).join(', ')}.`);
+          setRecurringSeriesWarning(`La repetición semanal se creó, pero se omitieron ${skippedSeriesDates.length} fecha(s) por falta de disponibilidad de la profesional o de la cabina. Revisá esos días: ${skippedSeriesDates.slice(0, 4).join(', ')}.`);
         }
       } else {
         if (user && currentBusinessId) {
@@ -2492,6 +2494,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     branches: BRANCHES,
     isLoadingData,
     hasFirestoreError,
+    recurringSeriesWarning,
     unreadRemindersCount,
     upcomingTodayAppointments,
     loginWithGoogle,
