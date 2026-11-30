@@ -131,6 +131,53 @@ test('la profesional no puede crear ni modificar turnos ni datos administrativos
   ));
 });
 
+
+test('la profesional no puede registrar tratamientos con datos inválidos o campos extra', async () => {
+  const db = testEnv.authenticatedContext('professional-user', {
+    email: professionalEmail,
+    email_verified: true,
+  }).firestore();
+
+  const base = {
+    businessId,
+    clientId: 'client-1',
+    date: '2026-11-30',
+    professionalId: 'staff-1',
+    professionalName: 'Profesional de prueba',
+    treatmentName: 'Maderoterapia',
+    zones: 'Piernas',
+    observations: 'Sesión de prueba',
+    createdAt: '2026-11-30T12:00:00.000Z',
+  };
+
+  await assertFails(setDoc(doc(db, `businesses/${businessId}/treatmentRecords/extra-field`), {
+    ...base, id: 'extra-field', paymentAmount: 50000,
+  }));
+  await assertFails(setDoc(doc(db, `businesses/${businessId}/treatmentRecords/wrong-staff`), {
+    ...base, id: 'wrong-staff', professionalName: 'Otra persona',
+  }));
+  await assertFails(setDoc(doc(db, `businesses/${businessId}/treatmentRecords/missing-client`), {
+    ...base, id: 'missing-client', clientId: 'cliente-inexistente',
+  }));
+});
+
+test('una cuenta con el correo compartido pero sin verificar no obtiene permisos', async () => {
+  const db = testEnv.authenticatedContext('unverified-user', {
+    email: professionalEmail,
+    email_verified: false,
+  }).firestore();
+
+  await assertFails(getDocs(collection(db, `businesses/${businessId}/professionalClients`)));
+  await assertFails(setDoc(doc(db, `businesses/${businessId}/treatmentRecords/unverified`), {
+    id: 'unverified', ...{
+      businessId, clientId: 'client-1', date: '2026-11-30',
+      professionalId: 'staff-1', professionalName: 'Profesional de prueba',
+      treatmentName: 'Maderoterapia', zones: 'Piernas', observations: '',
+      createdAt: '2026-11-30T12:00:00.000Z',
+    },
+  }));
+});
+
 test('otra cuenta no obtiene permisos profesionales', async () => {
   const db = testEnv.authenticatedContext('other-user', {
     email: 'otra.cuenta@gmail.com',
