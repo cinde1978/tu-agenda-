@@ -483,6 +483,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setHasFirestoreError(null);
     setTreatmentRecords([]);
     if (isProfessional) {
+      setBusiness(null);
+      setClients([]);
+      setServices([]);
+      setStaff([]);
+      setAppointments([]);
       setCashMovements([]);
       setRawGiftCards([]);
       setResources([]);
