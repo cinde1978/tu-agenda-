@@ -4,6 +4,7 @@ import {
   collection,
   doc,
   setDoc,
+  updateDoc,
   deleteDoc,
   onSnapshot,
   getDocs,
@@ -24,6 +25,7 @@ import {
   Service,
   StaffMember,
   Appointment,
+  AppointmentSeries,
   CashMovement,
   BusinessConfigExport,
   BranchId,
@@ -55,6 +57,12 @@ function requireCloudSession(user: User | null, businessId: string | null | unde
   }
 }
 
+function addDaysToDateString(dateString: string, days: number): string {
+  const [year, month, day] = dateString.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+}
+
 function createRecordId(prefix: string): string {
   const unique = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID().replace(/-/g, '')
@@ -62,6 +70,141 @@ function createRecordId(prefix: string): string {
   return `${prefix}_${unique}`;
 }
 
+
+function toPublicBusinessInfo(business: Business): Business {
+  const safeBranchSettings: Business['branchSettings'] = {};
+  (['sucursal_1', 'sucursal_2'] as BranchId[]).forEach((branchId) => {
+    const config = business.branchSettings?.[branchId];
+    if (!config) return;
+    safeBranchSettings[branchId] = {
+      name: config.name,
+      address: config.address,
+      phone: config.phone,
+      whatsapp: config.whatsapp,
+      cbuAlias: '',
+      mercadoPagoAlias: '',
+      mercadoPagoCvu: '',
+      mercadoPagoAccessToken: '',
+      enabledPaymentMethods: [],
+    };
+  });
+  return {
+    id: business.id,
+    ownerId: business.ownerId,
+    name: business.name,
+    category: business.category,
+    phone: business.phone,
+    address: business.address,
+    currency: business.currency,
+    phoneCountryPrefix: business.phoneCountryPrefix,
+    branchSettings: safeBranchSettings,
+    defaultSlotMinutes: business.defaultSlotMinutes,
+    openingHour: business.openingHour,
+    closingHour: business.closingHour,
+    themeColor: business.themeColor,
+    themeName: business.themeName,
+    developerName: business.developerName,
+    tagline: business.tagline,
+    createdAt: business.createdAt,
+    updatedAt: business.updatedAt,
+    professionalProjectionReady: true,
+  };
+}
+
+const projectionSyncQueues = new Map<string, Promise<void>>();
+
+function projectProfessionalClient(id: string, businessId: string, raw: Record<string, any>) {
+  return {
+    id, businessId,
+    name: String(raw.name || ''),
+    notes: String(raw.notes || ''),
+    totalVisits: Number(raw.totalVisits || 0),
+    createdAt: String(raw.createdAt || ''),
+    updatedAt: String(raw.updatedAt || ''),
+  };
+}
+
+function projectProfessionalAppointment(id: string, businessId: string, raw: Record<string, any>) {
+  return {
+    id, businessId,
+    clientId: String(raw.clientId || ''),
+    clientName: String(raw.clientName || ''),
+    staffId: String(raw.staffId || ''),
+    staffName: String(raw.staffName || ''),
+    serviceId: String(raw.serviceId || ''),
+    serviceName: String(raw.serviceName || ''),
+    branchId: raw.branchId === 'sucursal_2' ? 'sucursal_2' : 'sucursal_1',
+    date: String(raw.date || ''),
+    time: String(raw.time || ''),
+    durationMinutes: Number(raw.durationMinutes || 30),
+    color: String(raw.color || ''),
+    status: raw.status || 'pendiente',
+    notes: String(raw.notes || ''),
+    createdAt: String(raw.createdAt || ''),
+    updatedAt: String(raw.updatedAt || ''),
+    ...(raw.recurrenceSeriesId ? { recurrenceSeriesId: String(raw.recurrenceSeriesId) } : {}),
+    ...(raw.recurrenceType === 'weekly' ? { recurrenceType: 'weekly' as const } : {}),
+  };
+}
+
+function projectProfessionalStaff(id: string, businessId: string, raw: Record<string, any>) {
+  return {
+    id, businessId,
+    name: String(raw.name || ''),
+    role: String(raw.role || ''),
+    color: String(raw.color || ''),
+    branchId: raw.branchId || 'ambas',
+    workingDays: Array.isArray(raw.workingDays) ? raw.workingDays : [],
+    workingHoursStart: String(raw.workingHoursStart || ''),
+    workingHoursEnd: String(raw.workingHoursEnd || ''),
+    ...(Array.isArray(raw.daySchedules) ? { daySchedules: raw.daySchedules } : {}),
+    blockedDates: Array.isArray(raw.blockedDates) ? raw.blockedDates : [],
+    active: raw.active !== false,
+    createdAt: String(raw.createdAt || ''),
+  };
+}
+
+async function syncProfessionalProjection(
+  businessId: string,
+  sourceName: 'clients' | 'staff' | 'appointments',
+  targetName: 'professionalClients' | 'professionalStaff' | 'professionalAppointments',
+  projector: (id: string, businessId: string, raw: Record<string, any>) => Record<string, any>,
+) {
+  const key = `${businessId}/${targetName}`;
+  const previous = projectionSyncQueues.get(key) || Promise.resolve();
+  const next = previous.catch(() => undefined).then(async () => {
+    const source = await getDocs(collection(db, `businesses/${businessId}/${sourceName}`));
+    const target = await getDocs(collection(db, `businesses/${businessId}/${targetName}`));
+    const sourceIds = new Set(source.docs.map((item) => item.id));
+    const targetById = new Map(target.docs.map((item) => [item.id, item.data()]));
+    const operations: Array<{ id: string; data?: Record<string, any> }> = [];
+    source.docs.forEach((item) => {
+      const projected = projector(item.id, businessId, item.data());
+      const existing = targetById.get(item.id);
+      if (!existing || JSON.stringify(existing) !== JSON.stringify(projected)) {
+        operations.push({ id: item.id, data: projected });
+      }
+    });
+    target.docs.forEach((item) => {
+      if (!sourceIds.has(item.id)) operations.push({ id: item.id });
+    });
+    for (let offset = 0; offset < operations.length; offset += 400) {
+      const batch = writeBatch(db);
+      operations.slice(offset, offset + 400).forEach((operation) => {
+        const targetRef = doc(db, `businesses/${businessId}/${targetName}`, operation.id);
+        if (operation.data) batch.set(targetRef, operation.data);
+        else batch.delete(targetRef);
+      });
+      await batch.commit();
+    }
+  });
+  projectionSyncQueues.set(key, next);
+  try {
+    await next;
+  } finally {
+    if (projectionSyncQueues.get(key) === next) projectionSyncQueues.delete(key);
+  }
+}
 
 function sanitizeBusinessConfig(biz: Business): Business {
   const sanitized: Business = { ...biz };
@@ -165,6 +308,8 @@ interface LocalStoredState {
 
 interface AppContextType {
   user: User | null;
+  isProfessional: boolean;
+  isAdmin: boolean;
   authLoading: boolean;
   isDemoMode: boolean;
   business: Business | null;
@@ -184,6 +329,7 @@ interface AppContextType {
   branches: Branch[];
   isLoadingData: boolean;
   hasFirestoreError: string | null;
+  recurringSeriesWarning: string | null;
   unreadRemindersCount: number;
   upcomingTodayAppointments: Appointment[];
   // Actions
@@ -191,7 +337,9 @@ interface AppContextType {
   logoutUser: () => Promise<void>;
   enableDemoMode: () => void;
   updateBusiness: (updated: Partial<Business>) => Promise<void>;
-  createAppointment: (apt: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt'>) => Promise<string>;
+  updateWhatsAppReminderTemplate: (template: string) => Promise<void>;
+  createAppointment: (apt: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'recurrenceSeriesId'>) => Promise<string>;
+  cancelAppointmentSeries: (seriesId: string, fromDate: string) => Promise<void>;
   updateAppointment: (apt: Appointment) => Promise<void>;
   deleteAppointment: (id: string) => Promise<void>;
   markAppointmentCompleted: (apt: Appointment, collectedRemaining: number, paymentMethod: Appointment['paymentMethod']) => Promise<void>;
@@ -279,6 +427,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [hasFirestoreError, setHasFirestoreError] = useState<string | null>(null);
+  const [recurringSeriesWarning, setRecurringSeriesWarning] = useState<string | null>(null);
 
   // Test Firestore connection on boot
   useEffect(() => {
@@ -302,8 +451,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const IRIS_OWNER_UID = '7s53P27wzQWuTYCbDxvCSlIM58n2';
   const SHARED_BUSINESS_ID = 'biz_7s53P27wzQWuTYCbDxvC';
 
+  const isProfessional = user?.email?.toLowerCase() === 'soham.profesionales@gmail.com';
+  const isAdmin = Boolean(user && (user.uid === IRIS_OWNER_UID || user.uid === 'mPGgPnM9mgf4T1TjWKVhII6bONZ2'));
+
   const currentBusinessId = useMemo(() => {
     if (!user) return 'biz_local_active';
+    if (user.email?.toLowerCase() === 'soham.profesionales@gmail.com') return SHARED_BUSINESS_ID;
 
     if (user.uid === IRIS_OWNER_UID) {
       return SHARED_BUSINESS_ID;
@@ -317,6 +470,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     return `biz_${user.uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 20)}`;
   }, [user]);
+
+  useEffect(() => {
+    if (isProfessional) setSelectedBranch('ambas');
+  }, [isProfessional, setSelectedBranch]);
 
   // Load from LocalStorage if not signed in
   useEffect(() => {
@@ -423,17 +580,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setIsLoadingData(true);
     setHasFirestoreError(null);
     setTreatmentRecords([]);
+    if (isProfessional) {
+      setBusiness(null);
+      setClients([]);
+      setServices([]);
+      setStaff([]);
+      setAppointments([]);
+      setCashMovements([]);
+      setRawGiftCards([]);
+      setResources([]);
+    }
 
     const bizDocRef = doc(db, 'businesses', currentBusinessId);
     const subcollectionUnsubs: (() => void)[] = [];
     let subcollectionsAttached = false;
     let isCancelled = false;
     let recoveryAttempted = false;
+    let recurringSyncAttempted = false;
+    let recurringSyncInterval: ReturnType<typeof setInterval> | null = null;
 
     // Recover browser-local records only for the two authorized Soham accounts.
     // Each cloud collection is checked first and is imported only when completely empty.
     const recoverLocalRecords = async () => {
-      if (recoveryAttempted || isCancelled) return;
+      if (recoveryAttempted || isCancelled || isProfessional) return;
       recoveryAttempted = true;
       if (
         user.uid !== '7s53P27wzQWuTYCbDxvCSlIM58n2' &&
@@ -521,6 +690,119 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
+    const syncRecurringAppointments = async () => {
+      if (recurringSyncAttempted || isCancelled || isProfessional) return;
+      recurringSyncAttempted = true;
+      const seriesSnapshot = await getDocs(collection(db, `businesses/${currentBusinessId}/appointmentSeries`));
+      if (seriesSnapshot.empty) return;
+      const horizon = addDaysToDateString(getTodayDateString(), 365);
+      const pendingSeriesDocs = seriesSnapshot.docs.filter((record) => {
+        const series = record.data() as AppointmentSeries;
+        return series.active && Boolean(series.generatedThrough) && series.generatedThrough < horizon;
+      });
+      if (pendingSeriesDocs.length === 0) return;
+      const [appointmentsSnapshot, staffSnapshot] = await Promise.all([
+        getDocs(collection(db, `businesses/${currentBusinessId}/appointments`)),
+        getDocs(collection(db, `businesses/${currentBusinessId}/staff`)),
+      ]);
+      const existingAppointments = appointmentsSnapshot.docs.map((record) => record.data() as Appointment);
+      const existingIds = new Set(appointmentsSnapshot.docs.map((record) => record.id));
+      const availableStaff = staffSnapshot.docs.map((record) => normalizeStaffMember(record.data() as StaffMember));
+      const today = getTodayDateString();
+      const seriesWarnings: string[] = [];
+
+      for (const seriesDoc of pendingSeriesDocs) {
+        if (isCancelled) return;
+        const series = seriesDoc.data() as AppointmentSeries;
+        const template = series.appointment;
+        const chosenStaff = availableStaff.find((member) => member.id === template.staffId);
+        let cursor = series.generatedThrough;
+        let generatedThrough = cursor;
+        const missingOccurrences: Appointment[] = [];
+        const skippedDates: string[] = [];
+        const checkedAppointments = [...existingAppointments];
+
+        while (true) {
+          const nextDate = addDaysToDateString(cursor, 7);
+          if (nextDate > horizon) break;
+          cursor = nextDate;
+          generatedThrough = nextDate;
+          const occurrenceId = `apt_${series.id}_${nextDate.replace(/-/g, '')}`;
+          if (existingIds.has(occurrenceId)) continue;
+          if (!chosenStaff) {
+            console.warn('Weekly appointment series skipped because its professional no longer exists:', series.id, nextDate);
+            skippedDates.push(nextDate);
+            continue;
+          }
+          const availability = checkStaffAvailability(
+            chosenStaff,
+            nextDate,
+            template.time,
+            template.durationMinutes,
+            template.branchId || 'sucursal_1',
+            checkedAppointments
+          );
+          if (!availability.available) {
+            console.warn('Weekly appointment occurrence skipped because the professional is unavailable:', series.id, nextDate, availability.message);
+            skippedDates.push(nextDate);
+            continue;
+          }
+          if (template.resourceId) {
+            const slotStart = timeToMinutes(template.time);
+            const slotEnd = slotStart + template.durationMinutes;
+            const resourceConflict = checkedAppointments.find((appointment) => {
+              if (appointment.status === 'cancelado' || appointment.date !== nextDate || appointment.resourceId !== template.resourceId) return false;
+              const start = timeToMinutes(appointment.time);
+              const end = start + (appointment.durationMinutes || 30);
+              return Math.max(slotStart, start) < Math.min(slotEnd, end);
+            });
+            if (resourceConflict) {
+              console.warn('Weekly appointment occurrence skipped because its resource is occupied:', series.id, nextDate);
+              skippedDates.push(nextDate);
+              continue;
+            }
+          }
+          const occurrence: Appointment = {
+            ...template,
+            id: occurrenceId,
+            businessId: currentBusinessId,
+            date: nextDate,
+            recurrenceSeriesId: series.id,
+            recurrenceType: 'weekly',
+            depositAmount: 0,
+            remainingBalance: Number(template.price || 0),
+            paymentMethod: 'pendiente',
+            createdAt: today,
+            updatedAt: today,
+          };
+          missingOccurrences.push(occurrence);
+          checkedAppointments.push(occurrence);
+          existingIds.add(occurrenceId);
+        }
+
+        if (generatedThrough !== series.generatedThrough) {
+          for (let offset = 0; offset < missingOccurrences.length; offset += 400) {
+            const batch = writeBatch(db);
+            missingOccurrences.slice(offset, offset + 400).forEach((occurrence) => {
+              batch.set(doc(db, `businesses/${currentBusinessId}/appointments`, occurrence.id), occurrence);
+            });
+            await batch.commit();
+          }
+          await updateDoc(doc(db, `businesses/${currentBusinessId}/appointmentSeries`, series.id), {
+            generatedThrough,
+            updatedAt: today,
+          });
+          existingAppointments.push(...missingOccurrences);
+          if (skippedDates.length > 0) {
+            seriesWarnings.push(`${template.clientName}: ${skippedDates.length} fecha(s) omitida(s) (${skippedDates.slice(0, 3).join(', ')}).`);
+          }
+        }
+      }
+      if (seriesWarnings.length > 0) {
+        setRecurringSeriesWarning(`Algunas fechas de turnos semanales no se generaron por falta de disponibilidad: ${seriesWarnings.slice(0, 5).join(' ')}`);
+      }
+    };
+
     const attachSubcollections = () => {
       if (subcollectionsAttached || isCancelled) return;
       subcollectionsAttached = true;
@@ -536,7 +818,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       };
 
-      const clientsRef = collection(db, `businesses/${currentBusinessId}/clients`);
+      const clientsCollectionName = isProfessional ? 'professionalClients' : 'clients';
+      const clientsRef = collection(db, `businesses/${currentBusinessId}/${clientsCollectionName}`);
       subcollectionUnsubs.push(
         onSnapshot(
           clientsRef,
@@ -544,13 +827,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             const list: Client[] = [];
             snapshot.forEach((d) => list.push(d.data() as Client));
             setClients(list);
+            if (!isProfessional) void syncProfessionalProjection(currentBusinessId, 'clients', 'professionalClients', projectProfessionalClient).catch((error) => console.error('Could not sync professional client projection', error));
           },
           (error) => {
-            reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/clients`);
+            reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/${clientsCollectionName}`);
           }
         )
       );
 
+      if (!isProfessional) {
       const servicesRef = collection(db, `businesses/${currentBusinessId}/services`);
       subcollectionUnsubs.push(
         onSnapshot(
@@ -566,7 +851,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         )
       );
 
-      const staffRef = collection(db, `businesses/${currentBusinessId}/staff`);
+      }
+
+      const staffCollectionName = isProfessional ? 'professionalStaff' : 'staff';
+      const staffRef = collection(db, `businesses/${currentBusinessId}/${staffCollectionName}`);
       subcollectionUnsubs.push(
         onSnapshot(
           staffRef,
@@ -577,9 +865,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               list.push(normalizeStaffMember(raw));
             });
             setStaff(list);
+            if (!isProfessional) void syncProfessionalProjection(currentBusinessId, 'staff', 'professionalStaff', projectProfessionalStaff).catch((error) => console.error('Could not sync professional staff projection', error));
           },
           (error) => {
-            reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/staff`);
+            reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/${staffCollectionName}`);
           }
         )
       );
@@ -599,7 +888,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         )
       );
 
-      const appointmentsRef = collection(db, `businesses/${currentBusinessId}/appointments`);
+      const appointmentsCollectionName = isProfessional ? 'professionalAppointments' : 'appointments';
+      const appointmentsRef = collection(db, `businesses/${currentBusinessId}/${appointmentsCollectionName}`);
       subcollectionUnsubs.push(
         onSnapshot(
           appointmentsRef,
@@ -608,13 +898,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             snapshot.forEach((d) => list.push(d.data() as Appointment));
             setAppointments(list);
             setIsLoadingData(false);
+            if (!isProfessional) void syncProfessionalProjection(currentBusinessId, 'appointments', 'professionalAppointments', projectProfessionalAppointment).catch((error) => console.error('Could not sync professional appointment projection', error));
           },
           (error) => {
-            reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/appointments`);
+            reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/${appointmentsCollectionName}`);
           }
         )
       );
 
+      if (!isProfessional) {
       const cashRef = collection(db, `businesses/${currentBusinessId}/cashMovements`);
       subcollectionUnsubs.push(
         onSnapshot(
@@ -659,7 +951,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         )
       );
+      }
     };
+
+    if (isProfessional) {
+      const publicInfoRef = doc(db, `businesses/${currentBusinessId}/publicInfo/profile`);
+      const unsubPublicInfo = onSnapshot(
+        publicInfoRef,
+        (snap) => {
+          if (!snap.exists() || snap.data()?.professionalProjectionReady !== true) {
+            setHasFirestoreError('La vista segura para profesionales todavía no está preparada. Esperá a que Iris o la secretaria abra la agenda administrativa y complete la sincronización.');
+            setIsLoadingData(false);
+            return;
+          }
+          setHasFirestoreError(null);
+          setBusiness(sanitizeBusinessConfig(snap.data() as Business));
+          attachSubcollections();
+        },
+        (error) => {
+          const detail = error instanceof Error ? error.message : String(error);
+          setHasFirestoreError(detail);
+          setIsLoadingData(false);
+          console.error('Professional public profile could not be loaded', error);
+        }
+      );
+      return () => {
+        isCancelled = true;
+        unsubPublicInfo();
+        subcollectionUnsubs.forEach((unsub) => unsub());
+      };
+    }
 
     const unsubBiz = onSnapshot(
       bizDocRef,
@@ -667,9 +988,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (snap.exists()) {
           const remoteBiz = snap.data() as Business;
           setBusiness(sanitizeBusinessConfig(remoteBiz));
+          try {
+            await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), { professionalProjectionReady: false }, { merge: true });
+            await Promise.all([
+              syncProfessionalProjection(currentBusinessId, 'clients', 'professionalClients', projectProfessionalClient),
+              syncProfessionalProjection(currentBusinessId, 'staff', 'professionalStaff', projectProfessionalStaff),
+              syncProfessionalProjection(currentBusinessId, 'appointments', 'professionalAppointments', projectProfessionalAppointment),
+            ]);
+            if (isCancelled) return;
+            await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), toPublicBusinessInfo(remoteBiz), { merge: true });
+          } catch (error) {
+            console.error('Could not prepare safe professional projections', error);
+            setHasFirestoreError('No se pudo preparar la vista segura para profesionales. La agenda administrativa sigue disponible; no habilites todavía la cuenta profesional.');
+          }
           await recoverLocalRecords();
           if (isCancelled) return;
+          try {
+            await syncRecurringAppointments();
+          } catch (error) {
+            console.warn('Could not extend weekly appointment series', error);
+          }
+          if (isCancelled) return;
           attachSubcollections();
+          if (!recurringSyncInterval) {
+            recurringSyncInterval = setInterval(() => {
+              recurringSyncAttempted = false;
+              void syncRecurringAppointments().catch((error) => console.warn('Could not extend weekly appointment series', error));
+            }, 24 * 60 * 60 * 1000);
+          }
         } else {
           // Initialize clean business in Firestore without sample data
           const baseBiz = business
@@ -772,6 +1118,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       isCancelled = true;
+      if (recurringSyncInterval) clearInterval(recurringSyncInterval);
       unsubBiz();
       subcollectionUnsubs.forEach((unsub) => unsub());
     };
@@ -816,6 +1163,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Update business profile
   const updateBusiness = useCallback(
     async (updated: Partial<Business>) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       if (!business) throw new Error('No se pudo cargar la configuración del negocio. No se guardaron los cambios.');
       const merged: Business = {
@@ -836,18 +1184,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [business, currentBusinessId, user]
   );
 
+  const updateWhatsAppReminderTemplate = useCallback(
+    async (template: string) => {
+      requireCloudSession(user, currentBusinessId);
+      if (user.uid !== '7s53P27wzQWuTYCbDxvCSlIM58n2' && user.uid !== 'mPGgPnM9mgf4T1TjWKVhII6bONZ2') {
+        throw new Error('Solo la administración puede guardar la plantilla de recordatorio.');
+      }
+      const safeTemplate = template.trim().slice(0, 2000);
+      const updatedAt = getTodayDateString();
+      await updateDoc(doc(db, 'businesses', currentBusinessId), {
+        whatsappReminderTemplate: safeTemplate,
+        updatedAt,
+      });
+      setBusiness((previous) => previous ? { ...previous, whatsappReminderTemplate: safeTemplate, updatedAt } : previous);
+    },
+    [currentBusinessId, user]
+  );
+
   // Appointments actions
   const createAppointment = useCallback(
-    async (aptData: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt'>): Promise<string> => {
+    async (aptData: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'recurrenceSeriesId'>): Promise<string> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const id = createRecordId('apt');
       const today = getTodayDateString();
       const targetBranch: BranchId = aptData.branchId || activeSingleBranch;
       const duration = Math.max(5, Number(aptData.durationMinutes || 30));
       const targetStatus = aptData.status || 'confirmado';
+      const chosenStaff = staff.find((s) => s.id === aptData.staffId);
 
       if (targetStatus !== 'cancelado') {
-        const chosenStaff = staff.find((s) => s.id === aptData.staffId);
         if (!chosenStaff) {
           throw new Error('Debes seleccionar un profesional válido y disponible.');
         }
@@ -898,6 +1264,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...(aptData.resourceId ? { resourceId: aptData.resourceId } : {}),
         ...(aptData.resourceName ? { resourceName: aptData.resourceName } : {}),
         ...(aptData.giftCardCode ? { giftCardCode: aptData.giftCardCode } : {}),
+        ...(aptData.recurrenceType === 'weekly' ? { recurrenceType: 'weekly' as const } : {}),
         date: aptData.date,
         time: aptData.time,
         durationMinutes: duration,
@@ -913,31 +1280,143 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
       const newApt: Appointment = JSON.parse(JSON.stringify(rawApt));
 
-      if (user && currentBusinessId) {
-        try {
-          await setDoc(doc(db, `businesses/${currentBusinessId}/appointments`, id), newApt);
-        } catch (err) {
-          handleFirestoreError(err, OperationType.CREATE, `businesses/${currentBusinessId}/appointments/${id}`);
+      if (aptData.recurrenceType === 'weekly' && targetStatus !== 'cancelado') {
+        if (!chosenStaff) throw new Error('Seleccioná un profesional para crear una repetición semanal.');
+        const seriesId = `series_${id}`;
+        const occurrences: Appointment[] = [];
+        const skippedSeriesDates: string[] = [];
+
+        for (let week = 0; week <= 52; week++) {
+          const occurrenceDate = addDaysToDateString(aptData.date, week * 7);
+          if (week > 0) {
+            const availability = checkStaffAvailability(
+              chosenStaff,
+              occurrenceDate,
+              aptData.time,
+              duration,
+              targetBranch,
+              [...rawAppointments, ...occurrences]
+            );
+            if (!availability.available) {
+              skippedSeriesDates.push(occurrenceDate);
+              continue;
+            }
+            if (aptData.resourceId) {
+              const slotStart = timeToMinutes(aptData.time);
+              const slotEnd = slotStart + duration;
+              const resourceConflict = [...rawAppointments, ...occurrences].find((a) => {
+                if (a.status === 'cancelado' || a.date !== occurrenceDate || a.resourceId !== aptData.resourceId) return false;
+                const aStart = timeToMinutes(a.time);
+                const aEnd = aStart + (a.durationMinutes || 30);
+                return Math.max(slotStart, aStart) < Math.min(slotEnd, aEnd);
+              });
+              if (resourceConflict) {
+                skippedSeriesDates.push(occurrenceDate);
+                continue;
+              }
+            }
+          }
+
+          const occurrenceBase: Appointment = { ...newApt };
+          if (week > 0) delete occurrenceBase.giftCardCode;
+          const occurrence: Appointment = {
+            ...occurrenceBase,
+            id: week === 0 ? id : `apt_${seriesId}_${occurrenceDate.replace(/-/g, '')}`,
+            date: occurrenceDate,
+            recurrenceSeriesId: seriesId,
+            recurrenceType: 'weekly',
+            ...(week > 0 ? {
+              depositAmount: 0,
+              remainingBalance: Number(newApt.price || 0),
+              paymentMethod: 'pendiente' as const,
+            } : {}),
+          };
+          occurrences.push(occurrence);
         }
+
+        const seriesTemplate: AppointmentSeries['appointment'] = {
+          clientId: newApt.clientId,
+          clientName: newApt.clientName,
+          clientPhone: newApt.clientPhone,
+          staffId: newApt.staffId,
+          staffName: newApt.staffName,
+          serviceId: newApt.serviceId,
+          serviceName: newApt.serviceName,
+          branchId: newApt.branchId,
+          ...(newApt.resourceId ? { resourceId: newApt.resourceId } : {}),
+          ...(newApt.resourceName ? { resourceName: newApt.resourceName } : {}),
+          recurrenceType: 'weekly',
+          date: newApt.date,
+          time: newApt.time,
+          durationMinutes: newApt.durationMinutes,
+          price: newApt.price,
+          depositAmount: 0,
+          remainingBalance: newApt.price,
+          color: newApt.color,
+          status: newApt.status,
+          paymentMethod: 'pendiente',
+          notes: newApt.notes,
+        };
+        const seriesRecord: AppointmentSeries = {
+          id: seriesId,
+          businessId: currentBusinessId,
+          appointment: seriesTemplate,
+          startDate: aptData.date,
+          generatedThrough: occurrences[occurrences.length - 1].date,
+          active: true,
+          createdAt: today,
+          updatedAt: today,
+        };
+
+        if (user && currentBusinessId) {
+          try {
+            const batch = writeBatch(db);
+            batch.set(doc(db, `businesses/${currentBusinessId}/appointmentSeries`, seriesId), seriesRecord);
+            occurrences.forEach((occurrence) => {
+              batch.set(doc(db, `businesses/${currentBusinessId}/appointments`, occurrence.id), occurrence);
+            });
+            await batch.commit();
+          } catch (err) {
+            handleFirestoreError(err, OperationType.CREATE, `businesses/${currentBusinessId}/appointmentSeries/${seriesId}`);
+            throw err;
+          }
+        }
+
+        setAppointments((prev) => {
+          const existing = new Set(prev.map((appointment) => appointment.id));
+          return [...occurrences.filter((appointment) => !existing.has(appointment.id)), ...prev];
+        });
+        if (skippedSeriesDates.length > 0) {
+          setRecurringSeriesWarning(`La repetición semanal se creó, pero se omitieron ${skippedSeriesDates.length} fecha(s) por falta de disponibilidad de la profesional o de la cabina. Revisá esos días: ${skippedSeriesDates.slice(0, 4).join(', ')}.`);
+        }
+      } else {
+        if (user && currentBusinessId) {
+          try {
+            await setDoc(doc(db, `businesses/${currentBusinessId}/appointments`, id), newApt);
+          } catch (err) {
+            handleFirestoreError(err, OperationType.CREATE, `businesses/${currentBusinessId}/appointments/${id}`);
+            throw err;
+          }
+        }
+
+        setAppointments((prev) => {
+          if (prev.some((a) => a.id === id)) return prev;
+          return [newApt, ...prev];
+        });
       }
 
-      setAppointments((prev) => {
-        if (prev.some((a) => a.id === id)) return prev;
-        return [newApt, ...prev];
-      });
-
-      // Switch active branch if viewing a single branch and booked into the other branch
       if (selectedBranch !== 'ambas' && targetBranch !== selectedBranch) {
         setSelectedBranch(targetBranch);
       }
 
       return id;
     },
-    [currentBusinessId, user, selectedBranch, activeSingleBranch, setSelectedBranch, staff, rawAppointments, resources]
+    [currentBusinessId, user, selectedBranch, activeSingleBranch, setSelectedBranch, staff, rawAppointments, resources, isProfessional]
   );
 
-  const updateAppointment = useCallback(
+    const updateAppointment = useCallback(
     async (apt: Appointment) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const existing = rawAppointments.find((a) => a.id === apt.id);
       const scheduleFieldsChanged =
@@ -1011,6 +1490,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAppointment = useCallback(
     async (id: string) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       setAppointments((prev) => prev.filter((a) => a.id !== id));
       if (user && currentBusinessId) {
@@ -1024,8 +1504,64 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [currentBusinessId, user]
   );
 
+  const cancelAppointmentSeries = useCallback(
+    async (seriesId: string, fromDate: string) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
+      requireCloudSession(user, currentBusinessId);
+      if (!seriesId || !fromDate || fromDate.length !== 10) {
+        throw new Error('No se pudo identificar la serie semanal que querés cancelar.');
+      }
+      const today = getTodayDateString();
+      const effectiveFromDate = fromDate < today ? today : fromDate;
+      const appointmentsSnapshot = await getDocs(collection(db, `businesses/${currentBusinessId}/appointments`));
+      const futureOccurrences = appointmentsSnapshot.docs.map((record) => record.data() as Appointment).filter(
+        (appointment) =>
+          appointment.recurrenceSeriesId === seriesId
+          && appointment.date >= effectiveFromDate
+          && appointment.status !== 'cancelado'
+          && appointment.status !== 'completado'
+      );
+      try {
+        const firstBatch = writeBatch(db);
+        firstBatch.update(doc(db, `businesses/${currentBusinessId}/appointmentSeries`, seriesId), {
+          active: false,
+          updatedAt: today,
+        });
+        futureOccurrences.slice(0, 400).forEach((appointment) => {
+          firstBatch.update(doc(db, `businesses/${currentBusinessId}/appointments`, appointment.id), {
+            status: 'cancelado',
+            updatedAt: today,
+          });
+        });
+        await firstBatch.commit();
+        for (let offset = 400; offset < futureOccurrences.length; offset += 400) {
+          const batch = writeBatch(db);
+          futureOccurrences.slice(offset, offset + 400).forEach((appointment) => {
+            batch.update(doc(db, `businesses/${currentBusinessId}/appointments`, appointment.id), {
+              status: 'cancelado',
+              updatedAt: today,
+            });
+          });
+          await batch.commit();
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `businesses/${currentBusinessId}/appointmentSeries/${seriesId}`);
+        throw error;
+      }
+      setAppointments((previous) => previous.map((appointment) =>
+        appointment.recurrenceSeriesId === seriesId
+          && appointment.date >= effectiveFromDate
+          && appointment.status !== 'completado'
+          ? { ...appointment, status: 'cancelado', updatedAt: today }
+          : appointment
+      ));
+    },
+    [currentBusinessId, user, isProfessional]
+  );
+
   const markAppointmentCompleted = useCallback(
     async (apt: Appointment, collectedRemaining: number, paymentMethod: Appointment['paymentMethod']) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const updatedApt: Appointment = {
         ...apt,
@@ -1091,6 +1627,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Client actions
   const createClient = useCallback(
     async (cliData: Omit<Client, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'totalVisits' | 'totalSpent'>): Promise<string> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const cleanName = (cliData.name || '').trim();
       const cleanPhone = (cliData.phone || '').trim();
@@ -1191,6 +1728,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateClient = useCallback(
     async (cli: Client) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const updated: Client = {
         ...cli,
@@ -1226,6 +1764,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteClient = useCallback(
     async (id: string, deleteTreatmentHistory: boolean = false) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const linkedTreatmentRecords = treatmentRecords.filter((record) => record.clientId === id);
 
@@ -1274,6 +1813,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Service actions
   const createService = useCallback(
     async (srvData: Omit<Service, 'id' | 'businessId' | 'createdAt'>): Promise<string> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const id = createRecordId('srv');
       const today = getTodayDateString();
@@ -1300,6 +1840,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateService = useCallback(
     async (srv: Service) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       setServices((prev) => prev.map((s) => (s.id === srv.id ? srv : s)));
       if (user && currentBusinessId) {
@@ -1315,6 +1856,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteService = useCallback(
     async (id: string) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       setServices((prev) => prev.filter((s) => s.id !== id));
       if (user && currentBusinessId) {
@@ -1331,6 +1873,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Staff actions
   const createStaff = useCallback(
     async (stfData: Omit<StaffMember, 'id' | 'businessId' | 'createdAt'>): Promise<string> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const id = createRecordId('stf');
       const today = getTodayDateString();
@@ -1371,6 +1914,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateStaff = useCallback(
     async (stf: StaffMember) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const cleanStaff: StaffMember = JSON.parse(JSON.stringify(normalizeStaffMember(stf)));
       setStaff((prev) => {
@@ -1401,6 +1945,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteStaff = useCallback(
     async (id: string) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       setStaff((prev) => {
         const nextStaff = prev.filter((s) => s.id !== id);
@@ -1431,6 +1976,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Cash movement actions
   const createCashMovement = useCallback(
     async (movData: Omit<CashMovement, 'id' | 'businessId' | 'createdAt'>): Promise<string> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const id = createRecordId('csh');
       const today = getTodayDateString();
@@ -1473,6 +2019,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteCashMovement = useCallback(
     async (id: string) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       setCashMovements((prev) => prev.filter((m) => m.id !== id));
       if (user && currentBusinessId) {
@@ -1492,6 +2039,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       gcData: Omit<GiftCard, 'id' | 'businessId' | 'createdAt' | 'updatedAt'>,
       registerCashMovement: boolean = true
     ): Promise<string> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const id = createRecordId('gc');
       const today = getTodayDateString();
@@ -1548,6 +2096,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       codeToRedeem: string,
       redemptionData: { staffId?: string; staffName?: string; branchId: BranchId; notes?: string }
     ): Promise<{ success: boolean; giftCard: GiftCard }> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const cleanCode = codeToRedeem.trim().toUpperCase();
       const targetCard = rawGiftCards.find(
@@ -1605,6 +2154,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteGiftCard = useCallback(
     async (id: string) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       setRawGiftCards((prev) => prev.filter((c) => c.id !== id));
       if (user && currentBusinessId) {
@@ -1621,6 +2171,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Resource actions (Cabinas & Equipos)
   const createResource = useCallback(
     async (resData: Omit<Resource, 'id' | 'businessId' | 'createdAt'>): Promise<string> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const id = createRecordId('res');
       const today = getTodayDateString();
@@ -1648,6 +2199,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateResource = useCallback(
     async (res: Resource) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       setResources((prev) => prev.map((r) => (r.id === res.id ? res : r)));
       if (user && currentBusinessId) {
@@ -1664,6 +2216,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteResource = useCallback(
     async (id: string) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       setResources((prev) => prev.filter((r) => r.id !== id));
       if (user && currentBusinessId) {
@@ -1679,6 +2232,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Reset base business settings without re-injecting sample records
   const resetToSampleData = useCallback(async () => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
     requireCloudSession(user, currentBusinessId);
     const cleanBiz = getDefaultBusiness(user.uid, 'Tu Agenda Lista');
     cleanBiz.id = currentBusinessId;
@@ -1835,6 +2389,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Import full business configuration (White-Label multi-client JSON)
   const importBusinessConfiguration = useCallback(
     async (imported: BusinessConfigExport): Promise<{ servicesCount: number; staffCount: number }> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       if (!imported || !imported.business) {
         throw new Error('El archivo JSON no tiene un formato válido de configuración.');
       }
@@ -1922,6 +2477,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = {
     user,
+    isProfessional,
+    isAdmin,
     authLoading,
     isDemoMode,
     business,
@@ -1941,15 +2498,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     branches: BRANCHES,
     isLoadingData,
     hasFirestoreError,
+    recurringSeriesWarning,
     unreadRemindersCount,
     upcomingTodayAppointments,
     loginWithGoogle,
     logoutUser,
     enableDemoMode,
     updateBusiness,
+    updateWhatsAppReminderTemplate,
     createAppointment,
     updateAppointment,
     deleteAppointment,
+    cancelAppointmentSeries,
     markAppointmentCompleted,
     createClient,
     treatmentRecords,
