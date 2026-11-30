@@ -1,175 +1,60 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    function signedIn() {
-      return request.auth != null;
+    function signedIn() { return request.auth != null; }
+    function isProfessional() {
+      return signedIn() && request.auth.token.email_verified == true
+        && request.auth.token.email == 'soham.profesionales@gmail.com';
     }
-
     function isOwner(businessId) {
-      return signedIn()
-        && exists(/databases/$(database)/documents/businesses/$(businessId))
+      return signedIn() && exists(/databases/$(database)/documents/businesses/$(businessId))
         && get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == request.auth.uid;
     }
-
     function isSoham(businessId) {
-      return signedIn()
-        && request.auth.uid == 'mPGgPnM9mgf4T1TjWKVhII6bONZ2'
+      return signedIn() && request.auth.uid == 'mPGgPnM9mgf4T1TjWKVhII6bONZ2'
         && exists(/databases/$(database)/documents/businesses/$(businessId))
         && get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == '7s53P27wzQWuTYCbDxvCSlIM58n2';
     }
-
-    function isProfessional() {
-      return signedIn()
-        && request.auth.token.email_verified == true
-        && request.auth.token.email.matches('(?i)^soham\\.profesionales@gmail\\.com
-
+    function canOperate(businessId) { return isOwner(businessId) || isSoham(businessId); }
+    function canReadSharedBusiness(businessId) {
+      return canOperate(businessId) || (isProfessional()
+        && exists(/databases/$(database)/documents/businesses/$(businessId))
+        && get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == '7s53P27wzQWuTYCbDxvCSlIM58n2');
+    }
     function validId(id) {
-      return id is string
-        && id.size() > 0
-        && id.size() <= 128
+      return id is string && id.size() > 0 && id.size() <= 128
         && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
-
-    match /businesses/{businessId} {
-      allow get: if signedIn()
-        && resource.data.ownerId == '7s53P27wzQWuTYCbDxvCSlIM58n2'
-        && (
-          request.auth.uid == resource.data.ownerId
-          || request.auth.uid == 'mPGgPnM9mgf4T1TjWKVhII6bONZ2'
-          || isProfessional()
-        );
-      allow list: if signedIn() && resource.data.ownerId == request.auth.uid;
-      allow create: if signedIn()
-  && validId(businessId)
-  && request.resource.data.ownerId == request.auth.uid;
-
-allow update: if isOwner(businessId)
-  && validId(businessId)
-  && request.resource.data.ownerId == resource.data.ownerId;
-
-allow delete: if false;
-      match /{collection}/{itemId} {
-        allow read: if validId(itemId)
-          && collection in [
-            'clients', 'services', 'staff', 'appointments',
-            'cashMovements', 'giftCards', 'resources', 'treatmentRecords'
-          ]
-          && canReadSharedBusiness(businessId);
-
-        allow create: if validId(itemId)
-          && canOperate(businessId)
-          && collection in [
-            'clients', 'services', 'staff', 'appointments',
-            'cashMovements', 'giftCards', 'resources', 'treatmentRecords'
-          ];
-
-        allow create: if validId(itemId)
-          && collection == 'treatmentRecords'
-          && isProfessional()
-          && canReadSharedBusiness(businessId)
-          && validTreatmentRecord(businessId, itemId);
-
-        allow update, delete: if validId(itemId)
-          && canOperate(businessId)
-          && collection in [
-            'clients', 'services', 'staff', 'appointments',
-            'cashMovements', 'giftCards', 'resources', 'treatmentRecords'
-          ];
-      }
-    }
-
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-);
-    }
-
-    function canOperate(businessId) {
-      return isOwner(businessId) || isSoham(businessId);
-    }
-
-    function canReadSharedBusiness(businessId) {
-      return canOperate(businessId)
-        || (isProfessional()
-          && exists(/databases/$(database)/documents/businesses/$(businessId))
-          && get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == '7s53P27wzQWuTYCbDxvCSlIM58n2');
-    }
-
     function validTreatmentRecord(businessId, itemId) {
-      return request.resource.data.keys().hasAll([
-          'id', 'businessId', 'clientId', 'date', 'professionalId',
-          'professionalName', 'treatmentName', 'zones', 'observations', 'createdAt'
-        ])
-        && request.resource.data.keys().hasOnly([
-          'id', 'businessId', 'clientId', 'date', 'professionalId',
-          'professionalName', 'treatmentName', 'zones', 'observations', 'createdAt'
-        ])
-        && request.resource.data.id == itemId
-        && request.resource.data.businessId == businessId
+      return request.resource.data.keys().hasAll(['id','businessId','clientId','date','professionalId','professionalName','treatmentName','zones','observations','createdAt'])
+        && request.resource.data.keys().hasOnly(['id','businessId','clientId','date','professionalId','professionalName','treatmentName','zones','observations','createdAt'])
+        && request.resource.data.id == itemId && request.resource.data.businessId == businessId
         && request.resource.data.clientId is string
         && exists(/databases/$(database)/documents/businesses/$(businessId)/clients/$(request.resource.data.clientId))
         && request.resource.data.professionalId is string
         && exists(/databases/$(database)/documents/businesses/$(businessId)/staff/$(request.resource.data.professionalId))
-        && request.resource.data.professionalName is string
-        && request.resource.data.professionalName.size() > 0
-        && request.resource.data.treatmentName is string
-        && request.resource.data.treatmentName.size() > 0
-        && request.resource.data.treatmentName.size() <= 200
-        && request.resource.data.zones is string
-        && request.resource.data.zones.size() <= 1000
-        && request.resource.data.observations is string
-        && request.resource.data.observations.size() <= 4000
-        && request.resource.data.date is string
-        && request.resource.data.createdAt is string;
+        && get(/databases/$(database)/documents/businesses/$(businessId)/staff/$(request.resource.data.professionalId)).data.active == true
+        && get(/databases/$(database)/documents/businesses/$(businessId)/staff/$(request.resource.data.professionalId)).data.name == request.resource.data.professionalName
+        && request.resource.data.professionalName is string && request.resource.data.professionalName.size() > 0
+        && request.resource.data.treatmentName is string && request.resource.data.treatmentName.size() > 0 && request.resource.data.treatmentName.size() <= 200
+        && request.resource.data.zones is string && request.resource.data.zones.size() <= 1000
+        && request.resource.data.observations is string && request.resource.data.observations.size() <= 4000
+        && request.resource.data.date is string && request.resource.data.createdAt is string;
     }
-
-    function validId(id) {
-      return id is string
-        && id.size() > 0
-        && id.size() <= 128
-        && id.matches('^[a-zA-Z0-9_\\-]+$');
-    }
-
     match /businesses/{businessId} {
-      allow get: if signedIn()
-        && (
-          resource.data.ownerId == request.auth.uid
-          || (
-            request.auth.uid == 'mPGgPnM9mgf4T1TjWKVhII6bONZ2'
-            && resource.data.ownerId == '7s53P27wzQWuTYCbDxvCSlIM58n2'
-          )
-        );
+      allow get: if signedIn() && resource.data.ownerId == '7s53P27wzQWuTYCbDxvCSlIM58n2'
+        && (request.auth.uid == resource.data.ownerId || request.auth.uid == 'mPGgPnM9mgf4T1TjWKVhII6bONZ2' || isProfessional());
       allow list: if signedIn() && resource.data.ownerId == request.auth.uid;
-      allow create: if signedIn()
-  && validId(businessId)
-  && request.resource.data.ownerId == request.auth.uid;
-
-allow update: if isOwner(businessId)
-  && validId(businessId)
-  && request.resource.data.ownerId == resource.data.ownerId;
-
-allow delete: if false;
+      allow create: if signedIn() && validId(businessId) && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isOwner(businessId) && validId(businessId) && request.resource.data.ownerId == resource.data.ownerId;
+      allow delete: if false;
       match /{collection}/{itemId} {
-        allow read, write: if canOperate(businessId)
-          && collection in [
-            'clients',
-            'services',
-            'staff',
-            'appointments',
-            'cashMovements',
-            'giftCards',
-            'resources',
-            'treatmentRecords'
-          ]
-          && validId(itemId);
+        allow read: if validId(itemId) && collection in ['clients','services','staff','appointments','cashMovements','giftCards','resources','treatmentRecords'] && canReadSharedBusiness(businessId);
+        allow create: if validId(itemId) && canOperate(businessId) && collection in ['clients','services','staff','appointments','cashMovements','giftCards','resources','treatmentRecords'];
+        allow create: if validId(itemId) && collection == 'treatmentRecords' && isProfessional() && canReadSharedBusiness(businessId) && validTreatmentRecord(businessId,itemId);
+        allow update, delete: if validId(itemId) && canOperate(businessId) && collection in ['clients','services','staff','appointments','cashMovements','giftCards','resources','treatmentRecords'];
       }
     }
-
-    match /{document=**} {
-      allow read, write: if false;
-    }
+    match /{document=**} { allow read, write: if false; }
   }
 }
