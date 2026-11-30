@@ -1006,6 +1006,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           try {
             await syncRecurringAppointments();
           } catch (error) {
+            recurringSyncAttempted = false;
             console.warn('Could not extend weekly appointment series', error);
           }
           if (isCancelled) return;
@@ -1013,7 +1014,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (!recurringSyncInterval) {
             recurringSyncInterval = setInterval(() => {
               recurringSyncAttempted = false;
-              void syncRecurringAppointments().catch((error) => console.warn('Could not extend weekly appointment series', error));
+              void syncRecurringAppointments().catch((error) => {
+                recurringSyncAttempted = false;
+                console.warn('Could not extend weekly appointment series', error);
+              });
             }, 24 * 60 * 60 * 1000);
           }
         } else {
