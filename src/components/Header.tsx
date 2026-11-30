@@ -246,7 +246,6 @@ export function Header({
         </div>
       )}
 
-      {/* Mobile Bottom Navigation Bar (48px+ touch targets) */}
       <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t-2 border-slate-300 lg:hidden flex items-center justify-around h-16 px-2 shadow-lg no-print select-none">
         <button
           type="button"
@@ -270,6 +269,7 @@ export function Header({
           <span className="text-[11px] font-black mt-1">Clientes</span>
         </button>
 
+        {!isProfessional && <>
         <button
           type="button"
           onClick={() => onSelectTab('caja')}
@@ -293,6 +293,7 @@ export function Header({
           </div>
           <span className="text-[11px] font-black mt-1">Ajustes</span>
         </button>
+        </>}
       </nav>
     </>
   );
