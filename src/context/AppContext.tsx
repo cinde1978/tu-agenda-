@@ -824,6 +824,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Update business profile
   const updateBusiness = useCallback(
     async (updated: Partial<Business>) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       if (!business) throw new Error('No se pudo cargar la configuración del negocio. No se guardaron los cambios.');
       const merged: Business = {
@@ -847,6 +848,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Appointments actions
   const createAppointment = useCallback(
     async (aptData: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt'>): Promise<string> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const id = createRecordId('apt');
       const today = getTodayDateString();
@@ -946,6 +948,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateAppointment = useCallback(
     async (apt: Appointment) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const existing = rawAppointments.find((a) => a.id === apt.id);
       const scheduleFieldsChanged =
@@ -1019,6 +1022,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAppointment = useCallback(
     async (id: string) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       setAppointments((prev) => prev.filter((a) => a.id !== id));
       if (user && currentBusinessId) {
@@ -1034,6 +1038,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const markAppointmentCompleted = useCallback(
     async (apt: Appointment, collectedRemaining: number, paymentMethod: Appointment['paymentMethod']) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const updatedApt: Appointment = {
         ...apt,
@@ -1099,6 +1104,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Client actions
   const createClient = useCallback(
     async (cliData: Omit<Client, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'totalVisits' | 'totalSpent'>): Promise<string> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const cleanName = (cliData.name || '').trim();
       const cleanPhone = (cliData.phone || '').trim();
@@ -1199,6 +1205,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateClient = useCallback(
     async (cli: Client) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const updated: Client = {
         ...cli,
@@ -1234,6 +1241,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteClient = useCallback(
     async (id: string, deleteTreatmentHistory: boolean = false) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const linkedTreatmentRecords = treatmentRecords.filter((record) => record.clientId === id);
 
@@ -1282,6 +1290,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Service actions
   const createService = useCallback(
     async (srvData: Omit<Service, 'id' | 'businessId' | 'createdAt'>): Promise<string> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const id = createRecordId('srv');
       const today = getTodayDateString();
@@ -1308,6 +1317,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateService = useCallback(
     async (srv: Service) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       setServices((prev) => prev.map((s) => (s.id === srv.id ? srv : s)));
       if (user && currentBusinessId) {
@@ -1323,6 +1333,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteService = useCallback(
     async (id: string) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       setServices((prev) => prev.filter((s) => s.id !== id));
       if (user && currentBusinessId) {
@@ -1339,6 +1350,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Staff actions
   const createStaff = useCallback(
     async (stfData: Omit<StaffMember, 'id' | 'businessId' | 'createdAt'>): Promise<string> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const id = createRecordId('stf');
       const today = getTodayDateString();
@@ -1379,6 +1391,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateStaff = useCallback(
     async (stf: StaffMember) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const cleanStaff: StaffMember = JSON.parse(JSON.stringify(normalizeStaffMember(stf)));
       setStaff((prev) => {
@@ -1409,6 +1422,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteStaff = useCallback(
     async (id: string) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       setStaff((prev) => {
         const nextStaff = prev.filter((s) => s.id !== id);
@@ -1439,6 +1453,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Cash movement actions
   const createCashMovement = useCallback(
     async (movData: Omit<CashMovement, 'id' | 'businessId' | 'createdAt'>): Promise<string> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const id = createRecordId('csh');
       const today = getTodayDateString();
@@ -1481,6 +1496,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteCashMovement = useCallback(
     async (id: string) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       setCashMovements((prev) => prev.filter((m) => m.id !== id));
       if (user && currentBusinessId) {
@@ -1500,6 +1516,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       gcData: Omit<GiftCard, 'id' | 'businessId' | 'createdAt' | 'updatedAt'>,
       registerCashMovement: boolean = true
     ): Promise<string> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const id = createRecordId('gc');
       const today = getTodayDateString();
@@ -1556,6 +1573,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       codeToRedeem: string,
       redemptionData: { staffId?: string; staffName?: string; branchId: BranchId; notes?: string }
     ): Promise<{ success: boolean; giftCard: GiftCard }> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const cleanCode = codeToRedeem.trim().toUpperCase();
       const targetCard = rawGiftCards.find(
@@ -1613,6 +1631,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteGiftCard = useCallback(
     async (id: string) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       setRawGiftCards((prev) => prev.filter((c) => c.id !== id));
       if (user && currentBusinessId) {
@@ -1629,6 +1648,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Resource actions (Cabinas & Equipos)
   const createResource = useCallback(
     async (resData: Omit<Resource, 'id' | 'businessId' | 'createdAt'>): Promise<string> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const id = createRecordId('res');
       const today = getTodayDateString();
@@ -1656,6 +1676,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateResource = useCallback(
     async (res: Resource) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       setResources((prev) => prev.map((r) => (r.id === res.id ? res : r)));
       if (user && currentBusinessId) {
@@ -1672,6 +1693,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteResource = useCallback(
     async (id: string) => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       setResources((prev) => prev.filter((r) => r.id !== id));
       if (user && currentBusinessId) {
@@ -1687,6 +1709,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Reset base business settings without re-injecting sample records
   const resetToSampleData = useCallback(async () => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
     requireCloudSession(user, currentBusinessId);
     const cleanBiz = getDefaultBusiness(user.uid, 'Tu Agenda Lista');
     cleanBiz.id = currentBusinessId;
@@ -1843,6 +1866,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Import full business configuration (White-Label multi-client JSON)
   const importBusinessConfiguration = useCallback(
     async (imported: BusinessConfigExport): Promise<{ servicesCount: number; staffCount: number }> => {
+      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       if (!imported || !imported.business) {
         throw new Error('El archivo JSON no tiene un formato válido de configuración.');
       }
