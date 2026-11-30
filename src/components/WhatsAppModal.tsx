@@ -41,7 +41,7 @@ export function WhatsAppModal({ appointment, business, onClose }: WhatsAppModalP
       direccion: branchCfg.address,
       mapa: mapsUrl,
     };
-    return template.replace(/\\{\\{(cliente|fecha|hora|servicio|profesional|sucursal|direccion|mapa)\\}\\}/g, (_match, key: string) => values[key] || '');
+    return template.replace(/\{\{(cliente|fecha|hora|servicio|profesional|sucursal|direccion|mapa)\}\}/g, (_match, key: string) => values[key] || '');
   };
 
   const getTemplateText = (type: string) => {
@@ -194,7 +194,7 @@ export function WhatsAppModal({ appointment, business, onClose }: WhatsAppModalP
 
           {templateType === 'reminder' && (
             <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-              <p className="text-[11px] leading-relaxed text-emerald-950">Para que el mensaje se adapte a cada clienta, podés usar: {{cliente}}, {{fecha}}, {{hora}}, {{servicio}}, {{profesional}}, {{sucursal}}, {{direccion}} y {{mapa}}.</p>
+              <p className="text-[11px] leading-relaxed text-emerald-950">Para que el mensaje se adapte a cada clienta, podés usar los campos: {'{{cliente}}'}, {'{{fecha}}'}, {'{{hora}}'}, {'{{servicio}}'}, {'{{profesional}}'}, {'{{sucursal}}'}, {'{{direccion}}'} y {'{{mapa}}'}.</p>
               <button
                 type="button"
                 disabled={isSavingTemplate || !message.trim()}
