@@ -332,7 +332,7 @@ export function AppointmentDetailModal({
                   Confirmar y Registrar en Caja Diaria
                 </button>
               </div>
-            ) : null}
+            ) : null)}
 
             {/* Inline confirmation banner for cancel / delete */}
             {!isProfessional && confirmAction && (
