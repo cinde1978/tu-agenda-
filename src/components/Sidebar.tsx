@@ -162,6 +162,7 @@ export function Sidebar({
           </div>
         </div>
       </div>
+      </>}
 
       {/* User / Account & Whitelabel Footer */}
       <div className="p-3.5 border-t border-slate-100 bg-slate-50/50 space-y-2">
@@ -219,7 +220,6 @@ export function Sidebar({
           </div>
         )}
 
-        </>}
         {/* Whitelabel Developer Credit (Fixed & Protected SaaS License) */}
         <div className="pt-2.5 border-t border-slate-200/70 text-center select-none">
           <p className="text-[11px] text-slate-500 font-medium">
