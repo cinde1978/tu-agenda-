@@ -620,6 +620,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         let cursor = series.generatedThrough;
         let generatedThrough = cursor;
         const missingOccurrences: Appointment[] = [];
+        const skippedDates: string[] = [];
         const checkedAppointments = [...existingAppointments];
 
         while (true) {
@@ -631,6 +632,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (existingIds.has(occurrenceId)) continue;
           if (!chosenStaff) {
             console.warn('Weekly appointment series skipped because its professional no longer exists:', series.id, nextDate);
+            skippedDates.push(nextDate);
             continue;
           }
           const availability = checkStaffAvailability(
@@ -643,6 +645,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           );
           if (!availability.available) {
             console.warn('Weekly appointment occurrence skipped because the professional is unavailable:', series.id, nextDate, availability.message);
+            skippedDates.push(nextDate);
             continue;
           }
           if (template.resourceId) {
@@ -656,6 +659,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             });
             if (resourceConflict) {
               console.warn('Weekly appointment occurrence skipped because its resource is occupied:', series.id, nextDate);
+              skippedDates.push(nextDate);
               continue;
             }
           }
@@ -690,6 +694,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             updatedAt: today,
           });
           existingAppointments.push(...missingOccurrences);
+          if (skippedDates.length > 0) {
+            setHasFirestoreError(`La serie semanal de ${template.clientName} omitió ${skippedDates.length} fecha(s) por falta de disponibilidad o recurso ocupado. Revisá esos días en la agenda: ${skippedDates.slice(0, 4).join(', ')}.`);
+          }
         }
       }
     };
