@@ -1366,19 +1366,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           && appointment.status !== 'cancelado'
           && appointment.status !== 'completado'
       );
-      const batch = writeBatch(db);
-      batch.update(doc(db, `businesses/${currentBusinessId}/appointmentSeries`, seriesId), {
-        active: false,
-        updatedAt: today,
-      });
-      futureOccurrences.forEach((appointment) => {
-        batch.update(doc(db, `businesses/${currentBusinessId}/appointments`, appointment.id), {
-          status: 'cancelado',
+      try {
+        const firstBatch = writeBatch(db);
+        firstBatch.update(doc(db, `businesses/${currentBusinessId}/appointmentSeries`, seriesId), {
+          active: false,
           updatedAt: today,
         });
-      });
-      try {
-        await batch.commit();
+        futureOccurrences.slice(0, 400).forEach((appointment) => {
+          firstBatch.update(doc(db, `businesses/${currentBusinessId}/appointments`, appointment.id), {
+            status: 'cancelado',
+            updatedAt: today,
+          });
+        });
+        await firstBatch.commit();
+        for (let offset = 400; offset < futureOccurrences.length; offset += 400) {
+          const batch = writeBatch(db);
+          futureOccurrences.slice(offset, offset + 400).forEach((appointment) => {
+            batch.update(doc(db, `businesses/${currentBusinessId}/appointments`, appointment.id), {
+              status: 'cancelado',
+              updatedAt: today,
+            });
+          });
+          await batch.commit();
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `businesses/${currentBusinessId}/appointmentSeries/${seriesId}`);
         throw error;
