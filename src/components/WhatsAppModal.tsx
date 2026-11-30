@@ -55,7 +55,7 @@ export function WhatsAppModal({ appointment, business, onClose }: WhatsAppModalP
             mapa: mapsUrl,
             negocio: business.name,
           };
-          return business.whatsappReminderTemplate.replace(/\\{\\{(\\w+)\\}\\}/g, (_match, key: string) => values[key] || '');
+          return business.whatsappReminderTemplate.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => values[key] || '');
         }
         return `🔔 *¡Hola ${appointment.clientName}!* Te recordamos tu turno programado en *${business.name}*:\n\n📅 *Fecha:* ${formattedDate}\n⏰ *Hora:* ${appointment.time} hs\n✂️ *Servicio:* ${appointment.serviceName}\n👤 *Atendido por:* ${appointment.staffName}\n📍 *Sucursal:* ${branchName}\n🗺️ *Ubicación en Google Maps:* ${mapsUrl}\n\nPor favor, responde este mensaje para confirmar tu asistencia. ¡Muchas gracias! 💕`;
       }
