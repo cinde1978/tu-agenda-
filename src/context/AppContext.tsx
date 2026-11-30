@@ -64,6 +64,42 @@ function createRecordId(prefix: string): string {
 }
 
 
+function toPublicBusinessInfo(business: Business): Business {
+  const safeBranchSettings: Business['branchSettings'] = {};
+  (['sucursal_1', 'sucursal_2'] as BranchId[]).forEach((branchId) => {
+    const config = business.branchSettings?.[branchId];
+    if (!config) return;
+    safeBranchSettings[branchId] = {
+      ...config,
+      cbuAlias: '',
+      mercadoPagoAlias: '',
+      mercadoPagoCvu: '',
+      mercadoPagoAccessToken: '',
+      enabledPaymentMethods: [],
+    };
+  });
+  return {
+    id: business.id,
+    ownerId: business.ownerId,
+    name: business.name,
+    category: business.category,
+    phone: business.phone,
+    address: business.address,
+    currency: business.currency,
+    phoneCountryPrefix: business.phoneCountryPrefix,
+    branchSettings: safeBranchSettings,
+    defaultSlotMinutes: business.defaultSlotMinutes,
+    openingHour: business.openingHour,
+    closingHour: business.closingHour,
+    themeColor: business.themeColor,
+    themeName: business.themeName,
+    developerName: business.developerName,
+    tagline: business.tagline,
+    createdAt: business.createdAt,
+    updatedAt: business.updatedAt,
+  };
+}
+
 function sanitizeBusinessConfig(biz: Business): Business {
   const sanitized: Business = { ...biz };
   if (!sanitized.developerName || sanitized.developerName === '[Tu Nombre]') {
