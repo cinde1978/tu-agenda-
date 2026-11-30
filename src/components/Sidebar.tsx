@@ -42,6 +42,7 @@ export function Sidebar({
     loginWithGoogle,
     logoutUser,
     upcomingTodayAppointments,
+    isProfessional,
   } = useApp();
 
   const { isInstallable, isInstalled, install } = usePWAInstall();
@@ -61,6 +62,7 @@ export function Sidebar({
     { id: 'exportar', label: 'Imprimir / Excel', icon: <Printer className="w-4 h-4" /> },
     { id: 'configuracion', label: 'Ajustes del Negocio', icon: <Settings className="w-4 h-4" /> },
   ];
+  const visibleNavItems = isProfessional ? navItems.filter((item) => item.id === 'agenda' || item.id === 'clientes') : navItems;
 
   // Calculate today's projected revenue
   const todayRevenue = upcomingTodayAppointments
@@ -83,7 +85,7 @@ export function Sidebar({
           </span>
         </div>
 
-        {/* Quick CTA "+ Nuevo Turno" in Sidebar */}
+        {!isProfessional && <>{/* Quick CTA "+ Nuevo Turno" in Sidebar */}
         <button
           type="button"
           onClick={onNewAppointment}
@@ -91,12 +93,12 @@ export function Sidebar({
         >
           <Plus className="w-4 h-4 stroke-[3]" />
           <span>+ Nuevo Turno</span>
-        </button>
+        </button></>}
       </div>
 
       {/* Navigation Links */}
       <nav className="flex-1 overflow-y-auto px-3.5 py-3 space-y-1.5">
-        {navItems.map((item) => {
+        {visibleNavItems.map((item) => {
           const isActive = currentTab === item.id;
           return (
             <button
@@ -222,6 +224,7 @@ export function Sidebar({
             Desarrollado por <span className="font-extrabold text-slate-900 tracking-tight">Iris Quiroz</span>
           </p>
         </div>
+      </>}
       </div>
     </aside>
   );
