@@ -679,6 +679,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             generatedThrough,
             updatedAt: today,
           });
+          existingAppointments.push(...missingOccurrences);
         }
       }
     };
