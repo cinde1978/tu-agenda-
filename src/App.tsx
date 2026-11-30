@@ -177,12 +177,14 @@ function MainAppContent() {
         <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 pb-28 lg:pb-8 space-y-6">
           {currentTab === 'agenda' && (
             <div className="space-y-6">
+              {!isProfessional && <>
               {/* Upcoming Appointments of the Day Widget */}
               <UpcomingTodayWidget
                 onSelectAppointment={(apt) => setSelectedAppointmentForDetail(apt)}
                 onOpenWhatsApp={(apt) => setAppointmentForWhatsApp(apt)}
                 onNewAppointment={() => handleOpenNewAppointment()}
               />
+              </>}
 
               {/* Agenda Navigation Bar */}
               <AgendaHeader
