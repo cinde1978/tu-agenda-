@@ -74,7 +74,7 @@ service cloud.firestore {
         );
         allow create: if validId(itemId) && canOperate(businessId) && collection in ['clients','services','staff','appointments','cashMovements','giftCards','resources','treatmentRecords','publicInfo'];
         allow create: if validId(itemId) && collection == 'treatmentRecords' && isProfessional() && canReadSharedBusiness(businessId) && validTreatmentRecord(businessId,itemId);
-        allow update, delete: if validId(itemId) && canOperate(businessId) && collection in ['clients','services','staff','appointments','cashMovements','giftCards','resources','treatmentRecords'];
+        allow update, delete: if validId(itemId) && canOperate(businessId) && collection in ['clients','services','staff','appointments','cashMovements','giftCards','resources','treatmentRecords','publicInfo'];
       }
     }
     match /{document=**} { allow read, write: if false; }
