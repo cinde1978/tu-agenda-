@@ -468,7 +468,7 @@ export function ClientDetailDrawer({
                           </div>
                         </div>
 
-                        <div className="text-right">
+                        {!isProfessional && <div className="text-right">
                           <div className="font-bold text-sm text-slate-900">
                             {formatCurrency(apt.price, business?.currency)}
                           </div>
@@ -477,7 +477,7 @@ export function ClientDetailDrawer({
                               Saldo: {formatCurrency(apt.remainingBalance, business?.currency)}
                             </div>
                           )}
-                        </div>
+                        </div>}
                       </div>
                     );
                   })}
