@@ -606,7 +606,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setResources([]);
     }
 
-    const bizDocRef = doc(db, 'businesses', currentBusinessId);
+    // Professionals read only the sanitized public profile; admins use the private business document.
+    const bizDocRef = isProfessional
+      ? doc(db, `businesses/${currentBusinessId}/publicInfo/profile`)
+      : doc(db, 'businesses', currentBusinessId);
     const subcollectionUnsubs: (() => void)[] = [];
     let subcollectionsAttached = false;
     let isCancelled = false;
@@ -1006,6 +1009,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           // Attach the admin listeners immediately. Projection preparation is secondary
           // and must never delay loading the original appointments collection.
           attachSubcollections();
+          // The professional account must never prepare or write projections. It only reads
+          // the sanitized profile and the already-prepared professional collections.
+          if (isProfessional) {
+            return;
+          }
           try {
             await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), { professionalProjectionReady: false }, { merge: true });
             await Promise.all([
@@ -1037,6 +1045,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               });
             }, 24 * 60 * 60 * 1000);
           }
+        } else if (isProfessional) {
+          setHasFirestoreError('Todavía no está preparada la vista profesional. Entrá primero con la cuenta de administración para sincronizarla.');
+          setIsLoadingData(false);
         } else {
           // Initialize clean business in Firestore without sample data
           const baseBiz = business
