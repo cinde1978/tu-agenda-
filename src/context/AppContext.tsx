@@ -1003,6 +1003,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (snap.exists()) {
           const remoteBiz = { ...snap.data(), id: currentBusinessId } as Business;
           setBusiness(sanitizeBusinessConfig(remoteBiz));
+          // Attach the admin listeners immediately. Projection preparation is secondary
+          // and must never delay loading the original appointments collection.
+          attachSubcollections();
           try {
             await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), { professionalProjectionReady: false }, { merge: true });
             await Promise.all([
@@ -1025,7 +1028,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             console.warn('Could not extend weekly appointment series', error);
           }
           if (isCancelled) return;
-          attachSubcollections();
           if (!recurringSyncInterval) {
             recurringSyncInterval = setInterval(() => {
               recurringSyncAttempted = false;
