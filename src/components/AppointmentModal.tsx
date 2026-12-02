@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   X,
   Calendar,
@@ -171,6 +171,8 @@ export function AppointmentModal({
 
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
+  const submissionIdRef = useRef<string>(`apt_${typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID().replace(/-/g, '') : `${Date.now()}_${Math.random().toString(36).slice(2)}`}`);
   const [showCustomTimeInput, setShowCustomTimeInput] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
 
@@ -760,6 +762,10 @@ export function AppointmentModal({
       return;
     }
 
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+
     if (isNewClientMode) {
       if (!newClientName.trim()) {
         setErrorMsg('Falta completar dato obligatorio: Cliente (Nombre y Apellido).');
@@ -777,16 +783,19 @@ export function AppointmentModal({
         finalClientPhone = newClientPhone.trim() || newClientWhatsApp.trim();
       } catch (err: any) {
         setErrorMsg(err.message || 'Error al registrar el cliente');
+        isSubmittingRef.current = false;
+        setIsSubmitting(false);
         return;
       }
     }
 
     if (!finalClientName) {
       setErrorMsg('Falta completar dato obligatorio: Cliente.');
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
       return;
     }
 
-    setIsSubmitting(true);
     try {
       const srvObj =
         serviceId && serviceId !== '__custom__'
@@ -830,6 +839,7 @@ export function AppointmentModal({
         }, 250);
       } else {
         const newId = await createAppointment({
+          idempotencyKey: submissionIdRef.current,
           clientId: finalClientId,
           clientName: finalClientName,
           clientPhone: finalClientPhone,
@@ -908,6 +918,7 @@ export function AppointmentModal({
       console.error(err);
       setErrorMsg(err.message || 'Error al guardar el turno');
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
