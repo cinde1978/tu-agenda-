@@ -762,15 +762,16 @@ export function AppointmentModal({
       return;
     }
 
+    if (isNewClientMode && !newClientName.trim()) {
+      setErrorMsg('Falta completar dato obligatorio: Cliente (Nombre y Apellido).');
+      return;
+    }
+
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
     setIsSubmitting(true);
 
     if (isNewClientMode) {
-      if (!newClientName.trim()) {
-        setErrorMsg('Falta completar dato obligatorio: Cliente (Nombre y Apellido).');
-        return;
-      }
       try {
         finalClientId = await createClient({
           name: newClientName.trim(),
@@ -866,6 +867,7 @@ export function AppointmentModal({
 
         if (registerDepositInCash && depositAmount > 0) {
           await createCashMovement({
+            idempotencyKey: `csh_${newId}`,
             date,
             branchId,
             type: 'ingreso',
