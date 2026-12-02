@@ -353,7 +353,7 @@ interface AppContextType {
   enableDemoMode: () => void;
   updateBusiness: (updated: Partial<Business>) => Promise<void>;
   updateWhatsAppReminderTemplate: (template: string) => Promise<void>;
-  createAppointment: (apt: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'recurrenceSeriesId'>) => Promise<string>;
+  createAppointment: (apt: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'recurrenceSeriesId'> & { idempotencyKey?: string }) => Promise<string>;
   cancelAppointmentSeries: (seriesId: string, fromDate: string) => Promise<void>;
   updateAppointment: (apt: Appointment) => Promise<void>;
   deleteAppointment: (id: string) => Promise<void>;
@@ -1235,10 +1235,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Appointments actions
   const createAppointment = useCallback(
-    async (aptData: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'recurrenceSeriesId'>): Promise<string> => {
+    async (aptData: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'recurrenceSeriesId'> & { idempotencyKey?: string }): Promise<string> => {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
-      const id = createRecordId('apt');
+      const id = aptData.idempotencyKey || createRecordId('apt');
       const today = getTodayDateString();
       const targetBranch: BranchId = aptData.branchId || activeSingleBranch;
       const duration = Math.max(5, Number(aptData.durationMinutes || 30));
