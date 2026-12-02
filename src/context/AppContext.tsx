@@ -2007,15 +2007,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Cash movement actions
   const createCashMovement = useCallback(
-    async (movData: Omit<CashMovement, 'id' | 'businessId' | 'createdAt'>): Promise<string> => {
+    async (movData: Omit<CashMovement, 'id' | 'businessId' | 'createdAt'> & { idempotencyKey?: string }): Promise<string> => {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
-      const id = createRecordId('csh');
+      const id = movData.idempotencyKey || createRecordId('csh');
+      const { idempotencyKey: _idempotencyKey, ...movementData } = movData;
       const today = getTodayDateString();
-      const targetBranch: BranchId = movData.branchId || activeSingleBranch;
+      const targetBranch: BranchId = movementData.branchId || activeSingleBranch;
       const newMovement: CashMovement = JSON.parse(
         JSON.stringify({
-          ...movData,
+          ...movementData,
           id,
           businessId: currentBusinessId,
           branchId: targetBranch,
