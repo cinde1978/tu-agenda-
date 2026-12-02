@@ -1663,7 +1663,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Client actions
   const createClient = useCallback(
-    async (cliData: Omit<Client, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'totalVisits' | 'totalSpent'>): Promise<string> => {
+    async (cliData: Omit<Client, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'totalVisits' | 'totalSpent'> & { idempotencyKey?: string }): Promise<string> => {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const cleanName = (cliData.name || '').trim();
@@ -1688,10 +1688,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return existing.id;
       }
 
-      const id = createRecordId('cli');
+      const id = cliData.idempotencyKey || createRecordId('cli');
+      const { idempotencyKey: _idempotencyKey, ...clientData } = cliData;
       const today = getTodayDateString();
       const newClient: Client = {
-        ...cliData,
+        ...clientData,
         id,
         businessId: currentBusinessId,
         totalVisits: 0,
@@ -1702,11 +1703,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const cleanClient: Client = JSON.parse(JSON.stringify(newClient));
 
-      setClients((prev) => {
-        // Double check inside state updater
-        if (prev.some((c) => c.id === id || (cleanName && c.name.trim().toLowerCase() === cleanName.toLowerCase()))) {
-          return prev;
+      if (user && currentBusinessId) {
+        try {
+          // A retry from the same appointment form reuses this client document ID.
+          // Await the cloud write before reporting success or updating local state.
+          await setDoc(doc(db, `businesses/${currentBusinessId}/clients`, id), cleanClient);
+        } catch (err) {
+          handleFirestoreError(err, OperationType.CREATE, `businesses/${currentBusinessId}/clients/${id}`);
+          throw err;
         }
+      }
+
+      setClients((prev) => {
+        if (prev.some((c) => c.id === id)) return prev;
         const nextClients = [cleanClient, ...prev];
         try {
           const stored = localStorage.getItem(LOCAL_STORAGE_KEY);
@@ -1720,14 +1729,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         return nextClients;
       });
-
-      if (user && currentBusinessId) {
-        try {
-          await setDoc(doc(db, `businesses/${currentBusinessId}/clients`, id), cleanClient);
-        } catch (err) {
-          handleFirestoreError(err, OperationType.CREATE, `businesses/${currentBusinessId}/clients/${id}`);
-        }
-      }
       return id;
     },
     [currentBusinessId, user, clients]
