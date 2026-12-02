@@ -723,8 +723,14 @@ export function AppointmentModal({
     let finalClientName = clientName.trim();
     let finalClientPhone = clientPhone.trim();
 
+    // A retry may already exist in the live agenda if Firestore saved it but the response was delayed.
+    // Reuse that same idempotency key instead of rejecting it as its own schedule conflict.
+    const isRetryOfSavedAppointment = sourceAppointments.some(
+      (appointment) => appointment.id === submissionIdRef.current
+    );
+
     // Strict availability, real duration, non-working day, branch, pause, and overlap enforcement BEFORE creating client
-    if (status !== 'cancelado') {
+    if (status !== 'cancelado' && !isRetryOfSavedAppointment) {
       if (!selectedStaff) {
         setErrorMsg('Debes seleccionar un profesional válido.');
         return;
