@@ -2033,18 +2033,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         })
       );
 
-      setCashMovements((prev) => {
-        if (prev.some((m) => m.id === id)) return prev;
-        return [newMovement, ...prev];
-      });
-
       if (user && currentBusinessId) {
         try {
           await setDoc(doc(db, `businesses/${currentBusinessId}/cashMovements`, id), newMovement);
         } catch (err) {
           handleFirestoreError(err, OperationType.CREATE, `businesses/${currentBusinessId}/cashMovements/${id}`);
+          throw err;
         }
       }
+
+      setCashMovements((prev) => {
+        if (prev.some((m) => m.id === id)) return prev;
+        return [newMovement, ...prev];
+      });
 
       if (selectedBranch !== 'ambas' && targetBranch !== selectedBranch) {
         setSelectedBranch(targetBranch);
