@@ -173,6 +173,7 @@ export function AppointmentModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
   const submissionIdRef = useRef<string>(`apt_${typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID().replace(/-/g, '') : `${Date.now()}_${Math.random().toString(36).slice(2)}`}`);
+  const submissionCashSnapshotRef = useRef<any>(null);
   const [showCustomTimeInput, setShowCustomTimeInput] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
 
@@ -846,6 +847,18 @@ export function AppointmentModal({
           onClose();
         }, 250);
       } else {
+        // Preserve the original deposit details for retries after the appointment has been saved.
+        if (!submissionCashSnapshotRef.current) {
+          submissionCashSnapshotRef.current = {
+            registerDepositInCash,
+            depositAmount: Number(depositAmount),
+            date,
+            branchId,
+            paymentMethod,
+            clientName: finalClientName,
+            serviceName: finalServiceName,
+          };
+        }
         const newId = await createAppointment({
           idempotencyKey: submissionIdRef.current,
           clientId: finalClientId,
@@ -872,18 +885,19 @@ export function AppointmentModal({
           recurrenceType: repeatWeekly && status !== 'cancelado' && status !== 'completado' ? 'weekly' : undefined,
         });
 
-        if (registerDepositInCash && depositAmount > 0) {
+        const cashSnapshot = submissionCashSnapshotRef.current;
+        if (cashSnapshot?.registerDepositInCash && cashSnapshot.depositAmount > 0) {
           await createCashMovement({
             idempotencyKey: `csh_${newId}`,
-            date,
-            branchId,
+            date: cashSnapshot.date,
+            branchId: cashSnapshot.branchId,
             type: 'ingreso',
             category: 'seña',
-            amount: Number(depositAmount),
-            paymentMethod: paymentMethod === 'pendiente' ? 'efectivo' : paymentMethod,
+            amount: cashSnapshot.depositAmount,
+            paymentMethod: cashSnapshot.paymentMethod === 'pendiente' ? 'efectivo' : cashSnapshot.paymentMethod,
             description: `[${
-              branchId === 'sucursal_2' ? 'Soham Rioja' : 'Soham Montevideo'
-            }] Seña para turno de ${finalClientName} (${finalServiceName})`,
+              cashSnapshot.branchId === 'sucursal_2' ? 'Soham Rioja' : 'Soham Montevideo'
+            }] Seña para turno de ${cashSnapshot.clientName} (${cashSnapshot.serviceName})`,
             appointmentId: newId,
           });
         }
