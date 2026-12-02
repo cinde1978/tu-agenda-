@@ -8,6 +8,7 @@ import {
   deleteDoc,
   onSnapshot,
   getDocs,
+  getDocFromServer,
   writeBatch
 } from 'firebase/firestore';
 import {
@@ -1241,8 +1242,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const id = aptData.idempotencyKey || createRecordId('apt');
       // If a previous attempt already reached Firestore, treat this retry as the same booking.
       // This must happen before availability checks, which would otherwise see the saved slot as a conflict.
-      if (aptData.idempotencyKey && rawAppointments.some((appointment) => appointment.id === id)) {
-        return id;
+      if (aptData.idempotencyKey) {
+        // First use the live snapshot for a fast path, then ask the server directly.
+        // The listener may still be behind when a previous write succeeded.
+        if (rawAppointments.some((appointment) => appointment.id === id)) {
+          return id;
+        }
+        const existingAppointment = await getDocFromServer(
+          doc(db, `businesses/${currentBusinessId}/appointments`, id)
+        );
+        if (existingAppointment.exists()) {
+          return id;
+        }
       }
       const today = getTodayDateString();
       const targetBranch: BranchId = aptData.branchId || activeSingleBranch;
