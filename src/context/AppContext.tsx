@@ -369,7 +369,7 @@ interface AppContextType {
   createStaff: (stf: Omit<StaffMember, 'id' | 'businessId' | 'createdAt'>) => Promise<string>;
   updateStaff: (stf: StaffMember) => Promise<void>;
   deleteStaff: (id: string) => Promise<void>;
-  createCashMovement: (mov: Omit<CashMovement, 'id' | 'businessId' | 'createdAt'>) => Promise<string>;
+  createCashMovement: (mov: Omit<CashMovement, 'id' | 'businessId' | 'createdAt'> & { idempotencyKey?: string }) => Promise<string>;
   deleteCashMovement: (id: string) => Promise<void>;
   createGiftCard: (gc: Omit<GiftCard, 'id' | 'businessId' | 'createdAt' | 'updatedAt'>, registerCashMovement?: boolean) => Promise<string>;
   redeemGiftCard: (code: string, redemptionData: { staffId?: string; staffName?: string; branchId: BranchId; notes?: string }) => Promise<{ success: boolean; giftCard: GiftCard }>;
