@@ -780,6 +780,7 @@ export function AppointmentModal({
     if (isNewClientMode) {
       try {
         finalClientId = await createClient({
+          idempotencyKey: `cli_${submissionIdRef.current}`,
           name: newClientName.trim(),
           phone: newClientPhone.trim(),
           whatsapp: newClientWhatsApp.trim() || newClientPhone.trim(),
