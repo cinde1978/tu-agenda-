@@ -1239,6 +1239,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const id = aptData.idempotencyKey || createRecordId('apt');
+      // If a previous attempt already reached Firestore, treat this retry as the same booking.
+      // This must happen before availability checks, which would otherwise see the saved slot as a conflict.
+      if (aptData.idempotencyKey && rawAppointments.some((appointment) => appointment.id === id)) {
+        return id;
+      }
       const today = getTodayDateString();
       const targetBranch: BranchId = aptData.branchId || activeSingleBranch;
       const duration = Math.max(5, Number(aptData.durationMinutes || 30));
