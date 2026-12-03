@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verificar respaldo Soham — sin subir archivos</title>
+<style>
+body{font:16px Arial,sans-serif;max-width:760px;margin:32px auto;padding:0 16px;color:#172033;line-height:1.5}
+h1{font-size:24px} .note{background:#f2f5f9;padding:14px;border-radius:10px}
+button,input{font:inherit;margin:10px 0} button{padding:10px 16px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f7f9;padding:14px;border-radius:10px}
+small{color:#536174}
+</style>
+</head>
+<body>
+<h1>Verificar respaldo de Soham</h1>
+<p class="note"><strong>Privacidad:</strong> el archivo se analiza únicamente en esta computadora. No se envía a internet ni muestra nombres, teléfonos, turnos ni importes. Solo informa nombres de secciones y cantidades.</p>
+<label for="file"><strong>Elegí el archivo JSON del respaldo:</strong></label><br>
+<input id="file" type="file" accept=".json,application/json">
+<button id="check" type="button">Revisar estructura</button>
+<p id="status" role="status"></p>
+<pre id="report">Todavía no se revisó ningún archivo.</pre>
+<small>Esta herramienta no modifica el respaldo. No reemplaza una restauración de prueba.</small>
+<script>
+const known = new Set([
+  "businesses","clients","services","staff","appointments","cashMovements",
+  "giftCards","resources","treatmentRecords","appointmentSeries",
+  "publicInfo","professionalClients","professionalStaff","professionalAppointments"
+]);
+const fileInput=document.getElementById("file");
+const statusEl=document.getElementById("status");
+const reportEl=document.getElementById("report");
+function countItems(value){
+  if(Array.isArray(value)) return value.length;
+  if(value && typeof value==="object") return Object.keys(value).length;
+  return null;
+}
+document.getElementById("check").addEventListener("click",async()=>{
+  const file=fileInput.files && fileInput.files[0];
+  if(!file){statusEl.textContent="Primero elegí el archivo.";return;}
+  statusEl.textContent="Revisando localmente…";
+  reportEl.textContent="";
+  try{
+    const raw=await file.text();
+    const data=JSON.parse(raw);
+    const top=data && typeof data==="object" && !Array.isArray(data) ? Object.keys(data) : [];
+    const found=[];
+    const seen=new WeakSet();
+    function walk(value,path,depth){
+      if(!value || typeof value!=="object" || depth>12 || seen.has(value)) return;
+      seen.add(value);
+      for(const [key,child] of Object.entries(value)){
+        const next=path ? path+"."+key : key;
+        if(known.has(key)){
+          const count=countItems(child);
+          found.push({name:key,path:next,count,kind:Array.isArray(child)?"lista":(child&&typeof child==="object"?"objeto":typeof child)});
+        }
+        walk(child,next,depth+1);
+      }
+    }
+    walk(data,"",0);
+    const unique=new Map();
+    for(const item of found) unique.set(item.path,item);
+    const rows=[...unique.values()].sort((a,b)=>a.path.localeCompare(b.path));
+    const lines=[
+      "ARCHIVO: "+file.name,
+      "TAMAÑO: "+file.size.toLocaleString("es-AR")+" bytes",
+      "FORMATO: JSON válido",
+      "",
+      "SECCIONES PRINCIPALES:",
+      ...(top.length?top.map(k=>"- "+k):["- El archivo no tiene un objeto principal reconocible."]),
+      "",
+      "SECCIONES DE AGENDA ENCONTRADAS:"
+    ];
+    if(rows.length){
+      for(const item of rows){
+        lines.push("- "+item.path+" — "+item.kind+(item.count===null?"":" — "+item.count+" elementos"));
+      }
+    }else lines.push("- No se reconocieron las secciones habituales.");
+    lines.push("","IMPORTANTE: el resultado solo verifica la estructura visible del archivo; no demuestra que cada registro esté completo ni que pueda restaurarse.");
+    reportEl.textContent=lines.join("\n");
+    statusEl.textContent="Revisión terminada. No se modificó ni se subió el archivo.";
+  }catch(e){
+    statusEl.textContent="No se pudo leer como JSON válido.";
+    reportEl.textContent="El archivo no parece ser un JSON válido o está incompleto. No lo modifiques ni lo borres.";
+  }
+});
+</script>
+</body>
+</html>
