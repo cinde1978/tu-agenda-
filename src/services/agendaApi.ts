@@ -59,7 +59,7 @@ function safeSegment(value: string): string {
 }
 
 /** Devuelve registros con metadatos de revisión para control de concurrencia. */
-export async function listAgendaRecords<T>(collection: AgendaCollectionName): Promise<ApiRecord<T>[]> {
+export async function listAgendaRecords<T extends Record<string, unknown> = Record<string, unknown>>(collection: AgendaCollectionName): Promise<ApiRecord<T>[]> {
   const result = await request<{ items: ApiRecord<T>[] }>(`/collections/${safeSegment(collection)}`);
   return result.items;
 }
