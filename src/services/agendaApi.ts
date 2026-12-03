@@ -6,7 +6,7 @@ export type AgendaCollectionName =
   | 'clients' | 'services' | 'staff' | 'appointments' | 'appointmentSeries'
   | 'treatmentRecords' | 'cashMovements' | 'giftCards' | 'resources'
   | 'professionalClients' | 'professionalStaff' | 'professionalAppointments'
-  | 'businesses';
+  | 'publicInfo' | 'businesses';
 
 export type AgendaSnapshot = {
   businesses?: Record<string, unknown>[];
@@ -23,6 +23,7 @@ export type AgendaSnapshot = {
   professionalClients: Record<string, unknown>[];
   professionalStaff: Record<string, unknown>[];
   professionalAppointments: Record<string, unknown>[];
+  publicInfo: Record<string, unknown>[];
 };
 
 type ApiRecord<T> = {
@@ -69,7 +70,7 @@ export async function loadAgendaSnapshot(): Promise<AgendaSnapshot> {
   const names: AgendaCollectionName[] = [
     'businesses', 'clients', 'services', 'staff', 'appointments', 'appointmentSeries',
     'treatmentRecords', 'cashMovements', 'giftCards', 'resources',
-    'professionalClients', 'professionalStaff', 'professionalAppointments',
+    'professionalClients', 'professionalStaff', 'professionalAppointments', 'publicInfo',
   ];
   const pairs = await Promise.all(names.map(async name => [name, await listAgendaRecords(name)] as const));
   const snapshot = Object.fromEntries(pairs.map(([name, rows]) => [
