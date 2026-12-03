@@ -33,12 +33,14 @@ export function ServiceModal({ serviceToEdit, onClose, onSaved }: ServiceModalPr
   const [color, setColor] = useState(serviceToEdit?.color || COLORS[0]);
   const [active, setActive] = useState(serviceToEdit?.active ?? true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
 
     setIsSubmitting(true);
+    setSaveError('');
     try {
       if (serviceToEdit) {
         await updateService({
@@ -67,6 +69,13 @@ export function ServiceModal({ serviceToEdit, onClose, onSaved }: ServiceModalPr
       onClose();
     } catch (err) {
       console.error(err);
+      const rawMessage = err instanceof Error ? err.message : String(err);
+      try {
+        const parsed = JSON.parse(rawMessage);
+        setSaveError(parsed.error || rawMessage);
+      } catch {
+        setSaveError(rawMessage);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -199,6 +208,12 @@ export function ServiceModal({ serviceToEdit, onClose, onSaved }: ServiceModalPr
               <span>Servicio activo y disponible para turnos</span>
             </label>
           </div>
+
+          {saveError && (
+            <div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm font-bold text-red-800">
+              No se pudieron guardar los cambios. No cierres esta ventana sin verificar el dato. Detalle: {saveError}
+            </div>
+          )}
 
           <div className="sticky bottom-0 bg-white p-4 border-t z-10 flex items-center justify-end gap-3 -mx-6 -mb-6">
             <button
