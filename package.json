@@ -10,7 +10,8 @@
     "start:api": "node server/index.mjs",
     "db:migrate": "node server/migrate-db.mjs",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "db:import-backup": "node server/import-backup.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
