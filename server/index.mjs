@@ -274,7 +274,7 @@ app.put('/api/v1/collections/:collection/:id', async (req, res) => {
 
 app.delete('/api/v1/collections/:collection/:id', async (req, res) => {
   const { collection, id } = req.params;
-  if (!validCollection(collection) || !validId(id)) return res.status(400).json({ error: 'Destino no válido.' });
+  if (!validTarget(collection, id)) return res.status(400).json({ error: 'Destino no válido.' });
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
