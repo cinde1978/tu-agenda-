@@ -31,7 +31,7 @@ if (raw.businessId && raw.businessId !== businessId) throw new Error('El respald
 const collections = [
   'clients', 'services', 'staff', 'appointments', 'appointmentSeries',
   'treatmentRecords', 'cashMovements', 'giftCards', 'resources',
-  'professionalClients', 'professionalStaff', 'professionalAppointments',
+  'professionalClients', 'professionalStaff', 'professionalAppointments', 'publicInfo',
 ];
 const entries = [];
 for (const name of collections) {
