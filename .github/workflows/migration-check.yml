@@ -1,0 +1,26 @@
+name: Verificación de migración
+
+on:
+  push:
+    branches:
+      - migracion-vps-backend
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependencias
+        run: npm install
+      - name: Revisar TypeScript
+        run: npm run lint
+      - name: Compilar aplicación
+        run: npm run build
