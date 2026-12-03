@@ -227,6 +227,8 @@ app.post('/api/v1/batch', async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // Ordena los commits que generan cursores de auditoría para este negocio.
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [BUSINESS_ID]);
     const results = [];
     for (const operation of operations) {
       if (operation.action === 'delete') {
@@ -281,6 +283,8 @@ app.put('/api/v1/collections/:collection/:id', async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // El ID de auditoría debe respetar el orden de confirmación de las escrituras.
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [BUSINESS_ID]);
     const current = await client.query(
       'SELECT revision FROM agenda_records WHERE business_id=$1 AND collection_name=$2 AND record_id=$3 FOR UPDATE',
       [BUSINESS_ID, collection, id]
@@ -319,6 +323,8 @@ app.delete('/api/v1/collections/:collection/:id', async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // El ID de auditoría debe respetar el orden de confirmación de las escrituras.
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [BUSINESS_ID]);
     const deleted = await client.query(
       'DELETE FROM agenda_records WHERE business_id=$1 AND collection_name=$2 AND record_id=$3',
       [BUSINESS_ID, collection, id]
