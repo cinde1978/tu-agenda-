@@ -58,6 +58,18 @@ function requireCloudSession(user: User | null, businessId: string | null | unde
   }
 }
 
+function withCloudWriteTimeout<T>(operation: Promise<T>, label: string, timeoutMs = 15000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`La conexión con Firebase tardó demasiado al guardar ${label}. No cierres la ficha: el dato puede seguir procesándose. Volvé a intentar; se conservará el mismo registro.`));
+    }, timeoutMs);
+    operation.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error) => { clearTimeout(timer); reject(error); }
+    );
+  });
+}
+
 function addDaysToDateString(dateString: string, days: number): string {
   const [year, month, day] = dateString.split('-').map(Number);
   const date = new Date(Date.UTC(year, month - 1, day + days));
@@ -1723,7 +1735,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         try {
           // A retry from the same appointment form reuses this client document ID.
           // Await the cloud write before reporting success or updating local state.
-          await setDoc(doc(db, `businesses/${currentBusinessId}/clients`, id), cleanClient);
+          await withCloudWriteTimeout(setDoc(doc(db, `businesses/${currentBusinessId}/clients`, id), cleanClient), 'el cliente');
         } catch (err) {
           handleFirestoreError(err, OperationType.CREATE, `businesses/${currentBusinessId}/clients/${id}`);
           throw err;
@@ -1758,12 +1770,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       const id = record.idempotencyKey || createRecordId('treat');
       const { idempotencyKey: _idempotencyKey, ...recordData } = record;
-      if (record.idempotencyKey) {
-        const existingRecord = await getDocFromServer(
-          doc(db, `businesses/${currentBusinessId}/treatmentRecords`, id)
-        );
-        if (existingRecord.exists()) return id;
-      }
+      // setDoc con el mismo ID es idempotente: evita una lectura previa que podía
+      // dejar el formulario esperando y permite reintentar sin duplicar sesiones.
       const newRecord: TreatmentRecord = {
         ...recordData,
         id,
@@ -1777,7 +1785,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
       const cleanRecord = JSON.parse(JSON.stringify(newRecord)) as TreatmentRecord;
       try {
-        await setDoc(doc(db, `businesses/${currentBusinessId}/treatmentRecords`, id), cleanRecord);
+        await withCloudWriteTimeout(setDoc(doc(db, `businesses/${currentBusinessId}/treatmentRecords`, id), cleanRecord), 'la sesión de tratamiento');
         return id;
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, `businesses/${currentBusinessId}/treatmentRecords/${id}`);
@@ -1799,7 +1807,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (user && currentBusinessId) {
         try {
-          await setDoc(doc(db, `businesses/${currentBusinessId}/clients`, cleanClient.id), cleanClient);
+          await withCloudWriteTimeout(setDoc(doc(db, `businesses/${currentBusinessId}/clients`, cleanClient.id), cleanClient), 'la ficha del cliente');
         } catch (err) {
           handleFirestoreError(err, OperationType.UPDATE, `businesses/${currentBusinessId}/clients/${cleanClient.id}`);
           throw err;
@@ -1889,7 +1897,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (user && currentBusinessId) {
         try {
-          await setDoc(doc(db, `businesses/${currentBusinessId}/services`, id), newService);
+          await withCloudWriteTimeout(setDoc(doc(db, `businesses/${currentBusinessId}/services`, id), newService), 'el tratamiento');
         } catch (err) {
           handleFirestoreError(err, OperationType.CREATE, `businesses/${currentBusinessId}/services/${id}`);
           throw err;
@@ -1907,7 +1915,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       requireCloudSession(user, currentBusinessId);
       if (user && currentBusinessId) {
         try {
-          await setDoc(doc(db, `businesses/${currentBusinessId}/services`, srv.id), srv);
+          await withCloudWriteTimeout(setDoc(doc(db, `businesses/${currentBusinessId}/services`, srv.id), srv), 'los cambios del tratamiento');
         } catch (err) {
           handleFirestoreError(err, OperationType.UPDATE, `businesses/${currentBusinessId}/services/${srv.id}`);
           throw err;
