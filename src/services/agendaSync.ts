@@ -1,0 +1,97 @@
+import type { AgendaChange, AgendaCollectionName, AgendaSnapshot } from './agendaApi';
+
+export type AgendaSyncState = {
+  cursor: number;
+  business: Record<string, unknown> | null;
+  clients: Record<string, unknown>[];
+  services: Record<string, unknown>[];
+  staff: Record<string, unknown>[];
+  appointments: Record<string, unknown>[];
+  appointmentSeries: Record<string, unknown>[];
+  treatmentRecords: Record<string, unknown>[];
+  cashMovements: Record<string, unknown>[];
+  giftCards: Record<string, unknown>[];
+  resources: Record<string, unknown>[];
+  professionalClients: Record<string, unknown>[];
+  professionalStaff: Record<string, unknown>[];
+  professionalAppointments: Record<string, unknown>[];
+  publicInfo: Record<string, unknown>[];
+};
+
+const COLLECTION_KEYS: Exclude<AgendaCollectionName, 'businesses'>[] = [
+  'clients', 'services', 'staff', 'appointments', 'appointmentSeries',
+  'treatmentRecords', 'cashMovements', 'giftCards', 'resources',
+  'professionalClients', 'professionalStaff', 'professionalAppointments', 'publicInfo',
+];
+
+/** Convierte una fotografía consistente del servidor en el estado base de sincronización. */
+export function stateFromAgendaSnapshot(snapshot: AgendaSnapshot): AgendaSyncState {
+  if (!Number.isSafeInteger(snapshot.cursor) || snapshot.cursor < 0) {
+    throw new Error('El servidor devolvió un cursor de sincronización inválido.');
+  }
+  if (!snapshot.business || typeof snapshot.business.id !== 'string' || !snapshot.business.id) {
+    throw new Error('El servidor no devolvió la configuración principal de la agenda.');
+  }
+
+  const state = { cursor: snapshot.cursor, business: snapshot.business } as AgendaSyncState;
+  for (const collection of COLLECTION_KEYS) {
+    const records = snapshot[collection];
+    if (!Array.isArray(records)) throw new Error(`Falta la colección ${collection} en la fotografía del servidor.`);
+    state[collection] = records.map((record) => {
+      if (!record || typeof record.id !== 'string' || !record.id) {
+        throw new Error(`Hay un registro sin identificador en ${collection}.`);
+      }
+      return record;
+    });
+  }
+  return state;
+}
+
+/** Aplica los cambios sin mutar el estado anterior; el cursor avanza al finalizar. */
+export function applyAgendaChanges(
+  current: AgendaSyncState,
+  changes: AgendaChange[],
+  nextCursor: number,
+): AgendaSyncState {
+  if (!Number.isSafeInteger(nextCursor) || nextCursor < current.cursor) {
+    throw new Error('El cursor incremental del servidor retrocedió o no es válido.');
+  }
+
+  const ordered = [...changes].sort((a, b) => a.cursor - b.cursor);
+  let lastCursor = current.cursor;
+  const next: AgendaSyncState = { ...current };
+  const mutable = new Map<Exclude<AgendaCollectionName, 'businesses'>, Map<string, Record<string, unknown>>>();
+
+  for (const collection of COLLECTION_KEYS) {
+    mutable.set(collection, new Map(current[collection].map((record) => [String(record.id), record])));
+  }
+
+  for (const change of ordered) {
+    if (!Number.isSafeInteger(change.cursor) || change.cursor <= lastCursor || change.cursor > nextCursor) {
+      throw new Error('La secuencia de cambios del servidor no es válida.');
+    }
+    lastCursor = change.cursor;
+
+    if (change.collection === 'businesses') {
+      if (change.id !== String(current.business?.id || '') || change.deleted || !change.record?.data) {
+        throw new Error('La configuración principal de la agenda no puede eliminarse ni cambiar de negocio.');
+      }
+      next.business = { ...change.record.data, id: change.id };
+      continue;
+    }
+
+    const records = mutable.get(change.collection);
+    if (!records) throw new Error('El servidor devolvió una colección no reconocida.');
+    if (change.deleted) records.delete(change.id);
+    else {
+      if (!change.record?.data || String(change.record.data.id || change.id) !== change.id) {
+        throw new Error(`El servidor devolvió un registro incompleto en ${change.collection}.`);
+      }
+      records.set(change.id, { ...change.record.data, id: change.id });
+    }
+  }
+
+  for (const collection of COLLECTION_KEYS) next[collection] = [...mutable.get(collection)!.values()];
+  next.cursor = nextCursor;
+  return next;
+}
