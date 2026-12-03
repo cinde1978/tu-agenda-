@@ -649,6 +649,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let recoveryAttempted = false;
     let recurringSyncAttempted = false;
     let professionalProjectionPrepared = false;
+    let clientsProjectionListenerReady = false;
+    let staffProjectionListenerReady = false;
+    let appointmentsProjectionListenerReady = false;
     let recurringSyncInterval: ReturnType<typeof setInterval> | null = null;
 
     // Recover browser-local records only for the two authorized Soham accounts.
@@ -889,7 +892,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             const list: Client[] = [];
             snapshot.forEach((d) => list.push(d.data() as Client));
             setClients(list);
-            if (!isProfessional) void syncProfessionalProjectionChanges(currentBusinessId, 'professionalClients', snapshot.docChanges(), projectProfessionalClient).catch((error) => console.error('Could not sync professional client changes', error));
+            if (!isProfessional) {
+              if (clientsProjectionListenerReady) {
+                void syncProfessionalProjectionChanges(currentBusinessId, 'professionalClients', snapshot.docChanges(), projectProfessionalClient).catch((error) => console.error('Could not sync professional client changes', error));
+              } else {
+                clientsProjectionListenerReady = true;
+              }
+            }
           },
           (error) => {
             reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/${clientsCollectionName}`);
@@ -927,7 +936,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               list.push(normalizeStaffMember(raw));
             });
             setStaff(list);
-            if (!isProfessional) void syncProfessionalProjectionChanges(currentBusinessId, 'professionalStaff', snapshot.docChanges(), projectProfessionalStaff).catch((error) => console.error('Could not sync professional staff changes', error));
+            if (!isProfessional) {
+              if (staffProjectionListenerReady) {
+                void syncProfessionalProjectionChanges(currentBusinessId, 'professionalStaff', snapshot.docChanges(), projectProfessionalStaff).catch((error) => console.error('Could not sync professional staff changes', error));
+              } else {
+                staffProjectionListenerReady = true;
+              }
+            }
           },
           (error) => {
             reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/${staffCollectionName}`);
@@ -960,7 +975,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             snapshot.forEach((d) => list.push(d.data() as Appointment));
             setAppointments(list);
             setIsLoadingData(false);
-            if (!isProfessional) void syncProfessionalProjectionChanges(currentBusinessId, 'professionalAppointments', snapshot.docChanges(), projectProfessionalAppointment).catch((error) => console.error('Could not sync professional appointment changes', error));
+            if (!isProfessional) {
+              if (appointmentsProjectionListenerReady) {
+                void syncProfessionalProjectionChanges(currentBusinessId, 'professionalAppointments', snapshot.docChanges(), projectProfessionalAppointment).catch((error) => console.error('Could not sync professional appointment changes', error));
+              } else {
+                appointmentsProjectionListenerReady = true;
+              }
+            }
           },
           (error) => {
             reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/${appointmentsCollectionName}`);
