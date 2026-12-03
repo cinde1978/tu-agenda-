@@ -78,3 +78,18 @@ En la rama de trabajo se retiraron los archivos de respaldo detectados en `publi
 - Backend inicial y esquema creados, todavía no validados en un servidor real.
 - Frontend, importador, pruebas y despliegue pendientes.
 - No hay servidor contratado ni datos migrados.
+
+
+## Importación controlada del respaldo
+
+Se agregó `server/import-backup.mjs`. Lee un JSON local con secciones en forma de listas: `clients`, `services`, `staff`, `appointments`, `appointmentSeries`, `treatmentRecords`, `cashMovements`, `giftCards` y `resources`, más el objeto `business`. Conserva los IDs originales y nunca sobrescribe filas existentes.
+
+- La ejecución normal es solo simulación y muestra cantidades.
+- La escritura requiere agregar explícitamente `--apply`.
+- La importación usa una transacción: si falla, revierte todo.
+- El archivo de respaldo se lee desde una ruta local y no se incorpora al repositorio.
+- Antes de ejecutar contra datos reales, validar el formato exacto y los recuentos del respaldo de Soham.
+
+Comando: `npm run db:import-backup -- /ruta/al/respaldo.json`; para importar luego de revisar: `npm run db:import-backup -- /ruta/al/respaldo.json --apply`.
+
+Estado: importador agregado; aún no ejecutado porque no hay PostgreSQL contratado/configurado y el archivo real no está en el entorno del servidor.
