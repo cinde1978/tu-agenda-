@@ -6,3 +6,11 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Nunca publicar copias de datos de clientes
+/public/backups/
+/public/backup*.json
+/public/backup*.tar.gz
+*.dump
+*.sql
+*.sqlite
