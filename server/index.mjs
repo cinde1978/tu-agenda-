@@ -64,6 +64,12 @@ function validCollection(value) {
 function validId(value) {
   return typeof value === 'string' && value.length > 0 && value.length <= 180 && !value.includes('/');
 }
+function validTarget(collection, id) {
+  return validCollection(collection) && validId(id) && (collection !== 'businesses' || id === BUSINESS_ID);
+}
+function validRecordBusiness(data) {
+  return !data.businessId || data.businessId === BUSINESS_ID;
+}
 
 app.get('/api/v1/health', async (_req, res) => {
   try {
@@ -75,6 +81,33 @@ app.get('/api/v1/health', async (_req, res) => {
 });
 
 app.use('/api/v1', authenticate);
+
+// Copia completa descargable por las cuentas autorizadas; no depende del proveedor.
+app.get('/api/v1/backup', async (_req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT collection_name, record_id, data FROM agenda_records WHERE business_id=$1 ORDER BY collection_name, record_id',
+      [BUSINESS_ID]
+    );
+    const backup = {
+      schema: 'TuAgendaLista_Backup', version: 1, exportedAt: new Date().toISOString(),
+      businessId: BUSINESS_ID, business: null,
+      clients: [], services: [], staff: [], appointments: [], appointmentSeries: [],
+      treatmentRecords: [], cashMovements: [], giftCards: [], resources: [],
+      professionalClients: [], professionalStaff: [], professionalAppointments: [],
+    };
+    for (const row of result.rows) {
+      if (row.collection_name === 'businesses' && row.record_id === BUSINESS_ID) backup.business = row.data;
+      else if (Array.isArray(backup[row.collection_name])) backup[row.collection_name].push({ ...row.data, id: row.record_id });
+    }
+    if (!backup.business) return res.status(409).json({ error: 'Falta la configuración principal; no se generó una copia incompleta.' });
+    res.setHeader('Content-Disposition', 'attachment; filename="tu-agenda-lista-respaldo.json"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(backup);
+  } catch {
+    res.status(500).json({ error: 'No se pudo generar el respaldo completo.' });
+  }
+});
 
 app.get('/api/v1/collections/:collection', async (req, res) => {
   const { collection } = req.params;
@@ -138,11 +171,11 @@ app.post('/api/v1/batch', async (req, res) => {
     return res.status(400).json({ error: 'El lote debe contener entre 1 y 400 operaciones.' });
   }
   for (const operation of operations) {
-    if (!operation || !validCollection(operation.collection) || !validId(operation.id)) {
+    if (!operation || !validTarget(operation.collection, operation.id)) {
       return res.status(400).json({ error: 'Hay una operación con destino no válido.' });
     }
     if (operation.action === 'upsert') {
-      if (!operation.data || typeof operation.data !== 'object' || Array.isArray(operation.data)) {
+      if (!operation.data || typeof operation.data !== 'object' || Array.isArray(operation.data) || !validRecordBusiness(operation.data)) {
         return res.status(400).json({ error: 'Cada alta o modificación debe incluir un registro válido.' });
       }
     } else if (operation.action !== 'delete') {
@@ -199,9 +232,9 @@ app.post('/api/v1/batch', async (req, res) => {
 
 app.put('/api/v1/collections/:collection/:id', async (req, res) => {
   const { collection, id } = req.params;
-  if (!validCollection(collection) || !validId(id)) return res.status(400).json({ error: 'Destino no válido.' });
+  if (!validTarget(collection, id)) return res.status(400).json({ error: 'Destino no válido.' });
   const data = req.body?.data;
-  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !validRecordBusiness(data)) {
     return res.status(400).json({ error: 'El registro debe ser un objeto.' });
   }
   const client = await pool.connect();
