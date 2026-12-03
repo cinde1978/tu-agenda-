@@ -117,3 +117,20 @@ export async function getAgendaChanges(after: number): Promise<{ changes: Agenda
   if (!Number.isSafeInteger(after) || after < 0) throw new Error('Cursor de sincronización no válido.');
   return request(`/changes?after=${after}`);
 }
+
+export type AgendaBatchOperation =
+  | { action: 'upsert'; collection: AgendaCollectionName; id: string; data: Record<string, unknown> }
+  | { action: 'delete'; collection: AgendaCollectionName; id: string };
+
+/** Ejecuta operaciones relacionadas en una sola transacción del servidor. */
+export async function runAgendaBatch(
+  operations: AgendaBatchOperation[],
+): Promise<{ results: Array<{ id: string; deleted?: boolean; revision?: number; updatedAt?: string }> }> {
+  if (!operations.length || operations.length > 400) {
+    throw new Error('El lote debe contener entre 1 y 400 operaciones.');
+  }
+  return request('/batch', {
+    method: 'POST',
+    body: JSON.stringify({ operations }),
+  });
+}
