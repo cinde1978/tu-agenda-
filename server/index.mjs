@@ -70,6 +70,12 @@ function validTarget(collection, id) {
 function validRecordBusiness(data) {
   return !data.businessId || data.businessId === BUSINESS_ID;
 }
+function validRecordIdentity(collection, id, data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  if (data.id !== undefined && data.id !== id) return false;
+  if (collection === 'businesses') return id === BUSINESS_ID && data.id === BUSINESS_ID;
+  return validRecordBusiness(data);
+}
 
 app.get('/api/v1/health', async (_req, res) => {
   try {
@@ -233,7 +239,7 @@ app.post('/api/v1/batch', async (req, res) => {
       return res.status(400).json({ error: 'Hay una operación con destino no válido.' });
     }
     if (operation.action === 'upsert') {
-      if (!operation.data || typeof operation.data !== 'object' || Array.isArray(operation.data) || !validRecordBusiness(operation.data)) {
+      if (!validRecordIdentity(operation.collection, operation.id, operation.data)) {
         return res.status(400).json({ error: 'Cada alta o modificación debe incluir un registro válido.' });
       }
     } else if (operation.action !== 'delete') {
@@ -294,7 +300,7 @@ app.put('/api/v1/collections/:collection/:id', async (req, res) => {
   const { collection, id } = req.params;
   if (!validTarget(collection, id)) return res.status(400).json({ error: 'Destino no válido.' });
   const data = req.body?.data;
-  if (!data || typeof data !== 'object' || Array.isArray(data) || !validRecordBusiness(data)) {
+  if (!validRecordIdentity(collection, id, data)) {
     return res.status(400).json({ error: 'El registro debe ser un objeto.' });
   }
   const client = await pool.connect();
