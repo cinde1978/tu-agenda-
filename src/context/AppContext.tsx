@@ -1026,7 +1026,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), toPublicBusinessInfo(remoteBiz), { merge: true });
           } catch (error) {
             console.error('Could not prepare safe professional projections', error);
-            setHasFirestoreError('No se pudo preparar la vista segura para profesionales. La agenda administrativa sigue disponible; no habilites todavía la cuenta profesional.');
+            const detail = error instanceof Error ? error.message : String(error);
+            setHasFirestoreError(`No se pudo preparar la vista segura para profesionales. La agenda administrativa sigue disponible; no habilites todavía la cuenta profesional. Detalle técnico: ${detail}`);
           }
           await recoverLocalRecords();
           if (isCancelled) return;
