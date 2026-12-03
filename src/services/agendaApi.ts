@@ -67,18 +67,7 @@ export async function listAgendaRecords<T extends Record<string, unknown> = Reco
 
 /** Adapta la respuesta del servidor al formato de arrays que consume el estado de la agenda. */
 export async function loadAgendaSnapshot(): Promise<AgendaSnapshot> {
-  const names: AgendaCollectionName[] = [
-    'businesses', 'clients', 'services', 'staff', 'appointments', 'appointmentSeries',
-    'treatmentRecords', 'cashMovements', 'giftCards', 'resources',
-    'professionalClients', 'professionalStaff', 'professionalAppointments', 'publicInfo',
-  ];
-  const pairs = await Promise.all(names.map(async name => [name, await listAgendaRecords(name)] as const));
-  const snapshot = Object.fromEntries(pairs.map(([name, rows]) => [
-    name,
-    rows.map(row => ({ ...row.data, id: row.id })),
-  ])) as unknown as AgendaSnapshot;
-  snapshot.business = snapshot.businesses?.[0] ?? null;
-  return snapshot;
+  return request<AgendaSnapshot>('/snapshot');
 }
 
 /** Guarda conservando el ID existente y detectando cambios concurrentes si se pasa revisión. */
