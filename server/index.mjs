@@ -84,9 +84,18 @@ app.use('/api/v1', authenticate);
 
 // Carga inicial en una sola consulta para evitar una ráfaga de 14 peticiones desde cada dispositivo.
 app.get('/api/v1/snapshot', async (_req, res) => {
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
+    // El contenido y el cursor se leen en la misma fotografía de la base.
+    // Así, la sincronización incremental puede continuar sin perder escrituras
+    // realizadas mientras se descargaba la carga inicial.
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const result = await client.query(
       'SELECT collection_name, record_id, data, revision, updated_at FROM agenda_records WHERE business_id=$1 ORDER BY collection_name, record_id',
+      [BUSINESS_ID]
+    );
+    const audit = await client.query(
+      'SELECT COALESCE(MAX(id), 0) AS cursor FROM agenda_audit WHERE business_id=$1',
       [BUSINESS_ID]
     );
     const names = [...COLLECTIONS].filter(name => name !== 'businesses');
@@ -98,11 +107,19 @@ app.get('/api/v1/snapshot', async (_req, res) => {
       else if (Array.isArray(snapshot[row.collection_name])) snapshot[row.collection_name].push(item);
     }
     snapshot.business = snapshot.businesses.find(item => item.id === BUSINESS_ID) || null;
-    if (!snapshot.business) return res.status(409).json({ error: 'Falta la configuración principal; no se cargó una agenda incompleta.' });
+    snapshot.cursor = Number(audit.rows[0].cursor);
+    if (!snapshot.business) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Falta la configuración principal; no se cargó una agenda incompleta.' });
+    }
+    await client.query('COMMIT');
     res.setHeader('Cache-Control', 'no-store');
     res.json(snapshot);
   } catch {
+    await client.query('ROLLBACK').catch(() => {});
     res.status(500).json({ error: 'No se pudo cargar la agenda completa.' });
+  } finally {
+    client.release();
   }
 });
 
