@@ -27,10 +27,12 @@ export function ServicesView() {
     ),
   ];
 
-  const filteredServices = services.filter((s) => {
-    if (selectedCategory === 'todos') return true;
-    return s.category === selectedCategory;
-  });
+  const filteredServices = services
+    .filter((s) => {
+      if (selectedCategory === 'todos') return true;
+      return s.category === selectedCategory;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
 
   const getServiceLinks = (srv: Service) => {
     const turns = (allAppointments || []).filter(
@@ -216,7 +218,7 @@ export function ServicesView() {
                     </div>
                   )}
 
-                  <h4 className="font-black text-[#0F172A] text-base mb-1.5 flex items-center gap-2">
+                  <h4 className="font-black text-[#0F172A] text-lg mb-1.5 flex items-center gap-2">
                     <span
                       className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: service.color || '#1E3A8A' }}

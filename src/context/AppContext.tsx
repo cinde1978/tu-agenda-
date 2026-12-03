@@ -1026,7 +1026,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), toPublicBusinessInfo(remoteBiz), { merge: true });
           } catch (error) {
             console.error('Could not prepare safe professional projections', error);
-            setHasFirestoreError('No se pudo preparar la vista segura para profesionales. La agenda administrativa sigue disponible; no habilites todavía la cuenta profesional.');
+            const detail = error instanceof Error ? error.message : String(error);
+            setHasFirestoreError(`No se pudo preparar la vista segura para profesionales. La agenda administrativa sigue disponible; no habilites todavía la cuenta profesional. Detalle técnico: ${detail}`);
           }
           await recoverLocalRecords();
           if (isCancelled) return;
@@ -1523,15 +1524,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           updatedAt: getTodayDateString(),
         })
       );
-      setAppointments((prev) => prev.map((a) => (a.id === apt.id ? updated : a)));
-
       if (user && currentBusinessId) {
         try {
           await setDoc(doc(db, `businesses/${currentBusinessId}/appointments`, apt.id), updated);
         } catch (err) {
           handleFirestoreError(err, OperationType.UPDATE, `businesses/${currentBusinessId}/appointments/${apt.id}`);
+          throw err;
         }
       }
+
+      // Update the visible agenda only after Firestore confirms the change.
+      setAppointments((prev) => prev.map((a) => (a.id === apt.id ? updated : a)));
     },
     [currentBusinessId, user, rawAppointments, staff, activeSingleBranch, resources]
   );
@@ -1540,14 +1543,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (id: string) => {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
-      setAppointments((prev) => prev.filter((a) => a.id !== id));
       if (user && currentBusinessId) {
         try {
           await deleteDoc(doc(db, `businesses/${currentBusinessId}/appointments`, id));
         } catch (err) {
           handleFirestoreError(err, OperationType.DELETE, `businesses/${currentBusinessId}/appointments/${id}`);
+          throw err;
         }
       }
+      // Remove the appointment locally only after Firestore confirms deletion.
+      setAppointments((prev) => prev.filter((a) => a.id !== id));
     },
     [currentBusinessId, user]
   );
@@ -1792,6 +1797,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
       const cleanClient: Client = JSON.parse(JSON.stringify(updated));
 
+      if (user && currentBusinessId) {
+        try {
+          await setDoc(doc(db, `businesses/${currentBusinessId}/clients`, cleanClient.id), cleanClient);
+        } catch (err) {
+          handleFirestoreError(err, OperationType.UPDATE, `businesses/${currentBusinessId}/clients/${cleanClient.id}`);
+          throw err;
+        }
+      }
+
+      // Keep the local list and offline cache aligned with the confirmed cloud write.
       setClients((prev) => {
         const nextClients = prev.map((c) => (c.id === cleanClient.id ? cleanClient : c));
         try {
@@ -1806,14 +1821,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         return nextClients;
       });
-
-      if (user && currentBusinessId) {
-        try {
-          await setDoc(doc(db, `businesses/${currentBusinessId}/clients`, cleanClient.id), cleanClient);
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, `businesses/${currentBusinessId}/clients/${cleanClient.id}`);
-        }
-      }
     },
     [currentBusinessId, user]
   );
@@ -1880,15 +1887,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: today,
       };
 
-      setServices((prev) => [newService, ...prev]);
-
       if (user && currentBusinessId) {
         try {
           await setDoc(doc(db, `businesses/${currentBusinessId}/services`, id), newService);
         } catch (err) {
           handleFirestoreError(err, OperationType.CREATE, `businesses/${currentBusinessId}/services/${id}`);
+          throw err;
         }
       }
+      setServices((prev) => [newService, ...prev]);
       return id;
     },
     [currentBusinessId, user]
@@ -1898,14 +1905,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (srv: Service) => {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
-      setServices((prev) => prev.map((s) => (s.id === srv.id ? srv : s)));
       if (user && currentBusinessId) {
         try {
           await setDoc(doc(db, `businesses/${currentBusinessId}/services`, srv.id), srv);
         } catch (err) {
           handleFirestoreError(err, OperationType.UPDATE, `businesses/${currentBusinessId}/services/${srv.id}`);
+          throw err;
         }
       }
+      // Reflect the change locally only after Firestore confirms the write.
+      setServices((prev) => prev.map((s) => (s.id === srv.id ? srv : s)));
     },
     [currentBusinessId, user]
   );
@@ -1914,14 +1923,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (id: string) => {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
-      setServices((prev) => prev.filter((s) => s.id !== id));
       if (user && currentBusinessId) {
         try {
           await deleteDoc(doc(db, `businesses/${currentBusinessId}/services`, id));
         } catch (err) {
           handleFirestoreError(err, OperationType.DELETE, `businesses/${currentBusinessId}/services/${id}`);
+          throw err;
         }
       }
+      setServices((prev) => prev.filter((s) => s.id !== id));
     },
     [currentBusinessId, user]
   );
