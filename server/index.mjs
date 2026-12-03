@@ -90,6 +90,48 @@ app.get('/api/v1/collections/:collection', async (req, res) => {
   }
 });
 
+app.get('/api/v1/changes', async (req, res) => {
+  const after = Number(req.query.after || 0);
+  if (!Number.isSafeInteger(after) || after < 0) {
+    return res.status(400).json({ error: 'Cursor de sincronización no válido.' });
+  }
+  try {
+    const audit = await pool.query(
+      'SELECT id, collection_name, record_id, action FROM agenda_audit WHERE business_id=$1 AND id>$2 ORDER BY id ASC LIMIT 1000',
+      [BUSINESS_ID, after]
+    );
+    if (!audit.rowCount) return res.json({ changes: [], cursor: after });
+    const keys = [...new Map(audit.rows
+      .filter(row => row.action !== 'delete')
+      .map(row => [row.collection_name + ':' + row.record_id, row])).values()];
+    let current = [];
+    if (keys.length) {
+      const values = [BUSINESS_ID];
+      const clauses = keys.map((key, index) => {
+        values.push(key.collection_name, key.record_id);
+        return `(collection_name=${values.length - 1} AND record_id=${values.length})`;
+      });
+      const rows = await pool.query(
+        `SELECT collection_name, record_id AS id, data, revision, updated_at
+         FROM agenda_records WHERE business_id=$1 AND (${clauses.join(' OR ')})`,
+        values
+      );
+      current = rows.rows;
+    }
+    const latestByKey = new Map(current.map(row => [row.collection_name + ':' + row.id, row]));
+    const changes = audit.rows.map(row => ({
+      cursor: Number(row.id),
+      collection: row.collection_name,
+      id: row.record_id,
+      deleted: row.action === 'delete',
+      record: row.action === 'delete' ? null : (latestByKey.get(row.collection_name + ':' + row.record_id) || null),
+    }));
+    res.json({ changes, cursor: Number(audit.rows[audit.rows.length - 1].id) });
+  } catch {
+    res.status(500).json({ error: 'No se pudieron consultar los cambios.' });
+  }
+});
+
 app.put('/api/v1/collections/:collection/:id', async (req, res) => {
   const { collection, id } = req.params;
   if (!validCollection(collection) || !validId(id)) return res.status(400).json({ error: 'Destino no válido.' });
