@@ -93,3 +93,15 @@ Se agregó `server/import-backup.mjs`. Lee un JSON local con secciones en forma 
 Comando: `npm run db:import-backup -- /ruta/al/respaldo.json`; para importar luego de revisar: `npm run db:import-backup -- /ruta/al/respaldo.json --apply`.
 
 Estado: importador agregado; aún no ejecutado porque no hay PostgreSQL contratado/configurado y el archivo real no está en el entorno del servidor.
+
+
+## Cliente de datos del frontend
+
+Se agregó `src/services/agendaApi.ts` con:
+- autenticación Bearer usando el token de Firebase Auth ya iniciado;
+- lectura de colecciones autorizadas;
+- carga paralela de una instantánea completa para preparar el estado React;
+- guardado con revisión opcional para detectar modificaciones concurrentes;
+- eliminación mediante API.
+
+Este módulo todavía no reemplaza los listeners ni las escrituras de `AppContext`. No debe activarse en producción hasta completar la adaptación de todas las operaciones, las reglas de acceso por rol y la sincronización entre dispositivos.
