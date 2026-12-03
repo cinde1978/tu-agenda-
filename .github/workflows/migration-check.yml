@@ -22,5 +22,7 @@ jobs:
         run: npm install
       - name: Revisar TypeScript
         run: npm run lint
+      - name: Verificar sintaxis de servidor y herramientas de migración
+        run: node --check server/index.mjs && node --check server/migrate-db.mjs && node --check server/import-backup.mjs
       - name: Compilar aplicación
         run: npm run build
