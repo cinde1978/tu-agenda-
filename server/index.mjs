@@ -39,7 +39,7 @@ const COLLECTIONS = new Set([
 
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '5mb' }));
 
 async function authenticate(req, res, next) {
   try {
@@ -168,6 +168,10 @@ app.post('/api/v1/batch', async (req, res) => {
         }
         results.push({ id: operation.id, deleted: deleted.rowCount > 0 });
       } else {
+        const previous = await client.query(
+          'SELECT 1 FROM agenda_records WHERE business_id=$1 AND collection_name=$2 AND record_id=$3 FOR UPDATE',
+          [BUSINESS_ID, operation.collection, operation.id]
+        );
         const saved = await client.query(
           `INSERT INTO agenda_records (business_id, collection_name, record_id, data, revision, updated_at)
            VALUES ($1,$2,$3,$4::jsonb,1,NOW())
@@ -178,7 +182,7 @@ app.post('/api/v1/batch', async (req, res) => {
         );
         await client.query(
           'INSERT INTO agenda_audit (business_id, collection_name, record_id, action, actor_uid, actor_email) VALUES ($1,$2,$3,$4,$5,$6)',
-          [BUSINESS_ID, operation.collection, operation.id, 'update', req.actor.uid, req.actor.email]
+          [BUSINESS_ID, operation.collection, operation.id, previous.rowCount ? 'update' : 'create', req.actor.uid, req.actor.email]
         );
         results.push({ id: operation.id, revision: saved.rows[0].revision, updatedAt: saved.rows[0].updated_at });
       }
