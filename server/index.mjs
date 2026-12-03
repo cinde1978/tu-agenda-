@@ -152,12 +152,19 @@ app.get('/api/v1/changes', async (req, res) => {
   if (!Number.isSafeInteger(after) || after < 0) {
     return res.status(400).json({ error: 'Cursor de sincronización no válido.' });
   }
+  const client = await pool.connect();
   try {
-    const audit = await pool.query(
+    // Mantiene la auditoría y los registros en la misma fotografía de PostgreSQL.
+    // Evita mezclar un evento leído antes con un registro modificado/borrado después.
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const audit = await client.query(
       'SELECT id, collection_name, record_id, action FROM agenda_audit WHERE business_id=$1 AND id>$2 ORDER BY id ASC LIMIT 1000',
       [BUSINESS_ID, after]
     );
-    if (!audit.rowCount) return res.json({ changes: [], cursor: after });
+    if (!audit.rowCount) {
+      await client.query('COMMIT');
+      return res.json({ changes: [], cursor: after });
+    }
     // Emit only the last event for each record in this page. Otherwise a
     // create/update followed by a delete could be returned as an "upsert"
     // whose record is already gone, confusing clients applying the change feed.
@@ -173,7 +180,7 @@ app.get('/api/v1/changes', async (req, res) => {
         values.push(key.collection_name, key.record_id);
         return `(collection_name=${values.length - 1} AND record_id=${values.length})`;
       });
-      const rows = await pool.query(
+      const rows = await client.query(
         `SELECT collection_name, record_id AS id, data, revision, updated_at
          FROM agenda_records WHERE business_id=$1 AND (${clauses.join(' OR ')})`,
         values
@@ -188,9 +195,14 @@ app.get('/api/v1/changes', async (req, res) => {
       deleted: row.action === 'delete',
       record: row.action === 'delete' ? null : (latestByKey.get(row.collection_name + ':' + row.record_id) || null),
     }));
-    res.json({ changes, cursor: Number(audit.rows[audit.rows.length - 1].id) });
+    const cursor = Number(audit.rows[audit.rows.length - 1].id);
+    await client.query('COMMIT');
+    res.json({ changes, cursor });
   } catch {
+    await client.query('ROLLBACK').catch(() => {});
     res.status(500).json({ error: 'No se pudieron consultar los cambios.' });
+  } finally {
+    client.release();
   }
 });
 
