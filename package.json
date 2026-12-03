@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "start:api": "node server/index.mjs",
+    "db:migrate": "node server/migrate-db.mjs",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
   },
