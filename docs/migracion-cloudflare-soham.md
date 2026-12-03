@@ -39,8 +39,9 @@ No se autoriza cambiar la URL publicada, Firebase, Netlify ni los datos reales d
 ## Costos y control de riesgo
 
 La tarifa publicada de Workers Paid parte de USD 5/mes. D1 incluye cuotas mensuales en el plan pago y cobra excedentes por filas leídas/escritas y almacenamiento. Esto no permite prometer un total fijo sin medir el patrón real de la agenda.
-Cloudflare documenta un control de gasto de Workers que puede rechazar nuevas invocaciones al alcanzar el umbral configurado. Antes de contratar o habilitar facturación, verificar en el panel que el límite de gasto esté disponible para la cuenta y configurarlo deliberadamente. Un bloqueo por límite puede interrumpir guardados; no debe confundirse con una garantía de continuidad.
-No habilitar servicios pagos ni registrar medio de pago sin revisar el umbral y la pantalla final de facturación.
+Cloudflare documenta un control de gasto de Workers que puede rechazar nuevas invocaciones al alcanzar el umbral configurado, pero ese control cuenta cargos de solicitudes y CPU después de las cuotas incluidas, excluye la suscripción y no cubre cargos separados de Durable Objects ni de otros productos. D1 tiene sus propias cuotas y cargos por excedentes. Por lo tanto, ese control NO es un tope total garantizado para toda la arquitectura.
+Antes de contratar o habilitar facturación, se debe confirmar en el panel qué controles de gasto existen para cada producto y qué cargos quedan fuera. Un bloqueo puede interrumpir guardados; no debe confundirse con una garantía de continuidad ni de costo máximo.
+No habilitar servicios pagos ni registrar medio de pago sin revisar el umbral y la pantalla final de facturación. Si no existe un límite total verificable que proteja a Iris de cargos inesperados, esta alternativa no pasa el criterio económico y no se migra.
 
 ## Plan por fases — no saltar etapas
 
