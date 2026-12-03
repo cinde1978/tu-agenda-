@@ -9,6 +9,8 @@ export type AgendaCollectionName =
   | 'publicInfo' | 'businesses';
 
 export type AgendaSnapshot = {
+  /** Cursor de auditoría tomado en la misma transacción que los registros. */
+  cursor: number;
   businesses?: Record<string, unknown>[];
   business: Record<string, unknown> | null;
   clients: Record<string, unknown>[];
