@@ -22,6 +22,9 @@ if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
 if (raw.schema && raw.schema !== 'TuAgendaLista_Config') {
   throw new Error('El formato del respaldo no coincide con Tu Agenda Lista.');
 }
+if (!raw.business || typeof raw.business !== 'object' || Array.isArray(raw.business)) {
+  throw new Error('El respaldo no contiene la configuración del negocio. Se canceló sin importar.');
+}
 
 const businessId = process.env.BUSINESS_ID;
 const collections = [
@@ -30,8 +33,8 @@ const collections = [
 ];
 const entries = [];
 for (const name of collections) {
-  const values = raw[name] ?? [];
-  if (!Array.isArray(values)) throw new Error(`La sección ${name} no es una lista. Se canceló sin importar.`);
+  const values = raw[name];
+  if (!Array.isArray(values)) throw new Error(`Falta la sección ${name} o no es una lista. Se canceló para evitar una migración incompleta.`);
   for (const item of values) {
     if (!item || typeof item !== 'object' || Array.isArray(item) ||
         typeof item.id !== 'string' || !item.id || item.id.includes('/')) {
