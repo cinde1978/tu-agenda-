@@ -19,7 +19,7 @@ const raw = JSON.parse(await readFile(filePath, 'utf8'));
 if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
   throw new Error('El respaldo debe ser un objeto JSON.');
 }
-if (raw.schema && raw.schema !== 'TuAgendaLista_Config') {
+if (raw.schema && !['TuAgendaLista_Config', 'TuAgendaLista_Backup'].includes(raw.schema)) {
   throw new Error('El formato del respaldo no coincide con Tu Agenda Lista.');
 }
 if (!raw.business || typeof raw.business !== 'object' || Array.isArray(raw.business)) {
@@ -27,9 +27,11 @@ if (!raw.business || typeof raw.business !== 'object' || Array.isArray(raw.busin
 }
 
 const businessId = process.env.BUSINESS_ID;
+if (raw.businessId && raw.businessId !== businessId) throw new Error('El respaldo pertenece a otro negocio. No se importó nada.');
 const collections = [
   'clients', 'services', 'staff', 'appointments', 'appointmentSeries',
   'treatmentRecords', 'cashMovements', 'giftCards', 'resources',
+  'professionalClients', 'professionalStaff', 'professionalAppointments',
 ];
 const entries = [];
 for (const name of collections) {
