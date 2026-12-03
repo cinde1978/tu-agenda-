@@ -1078,14 +1078,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (!projectionPreparationAttempted) {
           projectionPreparationAttempted = true;
           try {
-            await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), { professionalProjectionReady: false }, { merge: true });
-            await Promise.all([
-              syncProfessionalProjection(currentBusinessId, 'clients', 'professionalClients', projectProfessionalClient),
-              syncProfessionalProjection(currentBusinessId, 'staff', 'professionalStaff', projectProfessionalStaff),
-              syncProfessionalProjection(currentBusinessId, 'appointments', 'professionalAppointments', projectProfessionalAppointment),
-            ]);
+            const publicInfoRef = doc(db, `businesses/${currentBusinessId}/publicInfo/profile`);
+            const publicInfoSnapshot = await getDocFromServer(publicInfoRef);
+            if (publicInfoSnapshot.data()?.professionalProjectionReady !== true) {
+              await setDoc(publicInfoRef, { professionalProjectionReady: false }, { merge: true });
+              await Promise.all([
+                syncProfessionalProjection(currentBusinessId, 'clients', 'professionalClients', projectProfessionalClient),
+                syncProfessionalProjection(currentBusinessId, 'staff', 'professionalStaff', projectProfessionalStaff),
+                syncProfessionalProjection(currentBusinessId, 'appointments', 'professionalAppointments', projectProfessionalAppointment),
+              ]);
+            }
             if (isCancelled) return;
-            await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), toPublicBusinessInfo(remoteBiz), { merge: true });
+            await setDoc(publicInfoRef, toPublicBusinessInfo(remoteBiz), { merge: true });
           } catch (error) {
             console.error('Could not prepare safe professional projections', error);
             const detail = error instanceof Error ? error.message : String(error);
