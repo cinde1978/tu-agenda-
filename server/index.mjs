@@ -1,0 +1,178 @@
+import 'dotenv/config';
+import express from 'express';
+import pg from 'pg';
+import { initializeApp, applicationDefault, cert, getApps } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+
+const { Pool } = pg;
+const required = ['DATABASE_URL', 'FIREBASE_PROJECT_ID', 'BUSINESS_ID', 'SOHAM_ALLOWED_EMAILS'];
+for (const key of required) {
+  if (!process.env[key]) throw new Error(`Falta configurar ${key}; API detenida por seguridad.`);
+}
+
+const serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON
+  ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON)
+  : null;
+initializeApp({
+  credential: serviceAccount ? cert(serviceAccount) : applicationDefault(),
+  projectId: process.env.FIREBASE_PROJECT_ID,
+});
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.PGSSL === 'disable' ? false : { rejectUnauthorized: true },
+  max: Number(process.env.PG_POOL_MAX || 10),
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 5000,
+});
+
+const BUSINESS_ID = process.env.BUSINESS_ID;
+const ALLOWED_EMAILS = new Set(
+  process.env.SOHAM_ALLOWED_EMAILS.split(',').map(v => v.trim().toLowerCase()).filter(Boolean)
+);
+const COLLECTIONS = new Set([
+  'clients', 'services', 'staff', 'appointments', 'appointmentSeries',
+  'treatmentRecords', 'cashMovements', 'giftCards', 'resources',
+  'professionalClients', 'professionalStaff', 'professionalAppointments',
+  'businesses'
+]);
+
+const app = express();
+app.disable('x-powered-by');
+app.use(express.json({ limit: '1mb' }));
+
+async function authenticate(req, res, next) {
+  try {
+    const header = req.headers.authorization || '';
+    const match = header.match(/^Bearer (.+)$/i);
+    if (!match) return res.status(401).json({ error: 'Sesión requerida.' });
+    const decoded = await getAuth().verifyIdToken(match[1], true);
+    const email = String(decoded.email || '').toLowerCase();
+    if (!decoded.email_verified || !ALLOWED_EMAILS.has(email)) {
+      return res.status(403).json({ error: 'Usuario sin autorización para esta agenda.' });
+    }
+    req.actor = { uid: decoded.uid, email };
+    next();
+  } catch {
+    return res.status(401).json({ error: 'La sesión venció o no es válida. Volvé a ingresar.' });
+  }
+}
+
+function validCollection(value) {
+  return typeof value === 'string' && COLLECTIONS.has(value);
+}
+function validId(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= 180 && !value.includes('/');
+}
+
+app.get('/api/v1/health', async (_req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.json({ ok: true, service: 'tu-agenda-lista-api' });
+  } catch {
+    res.status(503).json({ ok: false, error: 'Base de datos no disponible.' });
+  }
+});
+
+app.use('/api/v1', authenticate);
+
+app.get('/api/v1/collections/:collection', async (req, res) => {
+  const { collection } = req.params;
+  if (!validCollection(collection)) return res.status(404).json({ error: 'Colección no permitida.' });
+  try {
+    const result = await pool.query(
+      'SELECT record_id AS id, data, revision, updated_at FROM agenda_records WHERE business_id=$1 AND collection_name=$2 ORDER BY updated_at, record_id',
+      [BUSINESS_ID, collection]
+    );
+    res.json({ items: result.rows });
+  } catch {
+    res.status(500).json({ error: 'No se pudieron leer los registros.' });
+  }
+});
+
+app.put('/api/v1/collections/:collection/:id', async (req, res) => {
+  const { collection, id } = req.params;
+  if (!validCollection(collection) || !validId(id)) return res.status(400).json({ error: 'Destino no válido.' });
+  const data = req.body?.data;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return res.status(400).json({ error: 'El registro debe ser un objeto.' });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await client.query(
+      'SELECT revision FROM agenda_records WHERE business_id=$1 AND collection_name=$2 AND record_id=$3 FOR UPDATE',
+      [BUSINESS_ID, collection, id]
+    );
+    const expected = req.body?.expectedRevision;
+    if (current.rowCount && expected !== undefined && Number(expected) !== Number(current.rows[0].revision)) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'El registro cambió en otro dispositivo. Actualizá antes de volver a guardar.' });
+    }
+    const exists = current.rowCount > 0;
+    const saved = await client.query(
+      `INSERT INTO agenda_records (business_id, collection_name, record_id, data, revision, updated_at)
+       VALUES ($1,$2,$3,$4::jsonb,1,NOW())
+       ON CONFLICT (business_id, collection_name, record_id)
+       DO UPDATE SET data=EXCLUDED.data, revision=agenda_records.revision+1, updated_at=NOW()
+       RETURNING revision, updated_at`,
+      [BUSINESS_ID, collection, id, JSON.stringify({ ...data, id })]
+    );
+    await client.query(
+      'INSERT INTO agenda_audit (business_id, collection_name, record_id, action, actor_uid, actor_email) VALUES ($1,$2,$3,$4,$5,$6)',
+      [BUSINESS_ID, collection, id, exists ? 'update' : 'create', req.actor.uid, req.actor.email]
+    );
+    await client.query('COMMIT');
+    res.json({ id, revision: saved.rows[0].revision, updatedAt: saved.rows[0].updated_at });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    res.status(500).json({ error: 'No se pudo guardar el registro.' });
+  } finally {
+    client.release();
+  }
+});
+
+app.delete('/api/v1/collections/:collection/:id', async (req, res) => {
+  const { collection, id } = req.params;
+  if (!validCollection(collection) || !validId(id)) return res.status(400).json({ error: 'Destino no válido.' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const deleted = await client.query(
+      'DELETE FROM agenda_records WHERE business_id=$1 AND collection_name=$2 AND record_id=$3',
+      [BUSINESS_ID, collection, id]
+    );
+    if (deleted.rowCount) {
+      await client.query(
+        'INSERT INTO agenda_audit (business_id, collection_name, record_id, action, actor_uid, actor_email) VALUES ($1,$2,$3,$4,$5,$6)',
+        [BUSINESS_ID, collection, id, 'delete', req.actor.uid, req.actor.email]
+      );
+    }
+    await client.query('COMMIT');
+    res.json({ deleted: deleted.rowCount > 0 });
+  } catch {
+    await client.query('ROLLBACK').catch(() => {});
+    res.status(500).json({ error: 'No se pudo eliminar el registro.' });
+  } finally {
+    client.release();
+  }
+});
+
+app.use((error, _req, res, _next) => {
+  if (error instanceof SyntaxError) return res.status(400).json({ error: 'JSON inválido.' });
+  res.status(500).json({ error: 'Error interno.' });
+});
+
+const port = Number(process.env.PORT || 8080);
+const server = app.listen(port, '127.0.0.1', () => {
+  console.log(`Tu Agenda Lista API escuchando en 127.0.0.1:${port}`);
+});
+
+async function shutdown() {
+  server.close(async () => {
+    await pool.end();
+    process.exit(0);
+  });
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
