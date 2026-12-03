@@ -361,7 +361,7 @@ interface AppContextType {
   markAppointmentCompleted: (apt: Appointment, collectedRemaining: number, paymentMethod: Appointment['paymentMethod']) => Promise<void>;
   createClient: (cli: Omit<Client, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'totalVisits' | 'totalSpent'> & { idempotencyKey?: string }) => Promise<string>;
   treatmentRecords: TreatmentRecord[];
-  createTreatmentRecord: (record: Omit<TreatmentRecord, 'id' | 'businessId' | 'createdAt'>) => Promise<string>;
+  createTreatmentRecord: (record: Omit<TreatmentRecord, 'id' | 'businessId' | 'createdAt'> & { idempotencyKey?: string }) => Promise<string>;
   updateClient: (cli: Client) => Promise<void>;
   deleteClient: (id: string, deleteTreatmentHistory?: boolean) => Promise<void>;
   createService: (srv: Omit<Service, 'id' | 'businessId' | 'createdAt'>) => Promise<string>;
@@ -1746,14 +1746,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const createTreatmentRecord = useCallback(
-    async (record: Omit<TreatmentRecord, 'id' | 'businessId' | 'createdAt'>): Promise<string> => {
+    async (record: Omit<TreatmentRecord, 'id' | 'businessId' | 'createdAt'> & { idempotencyKey?: string }): Promise<string> => {
       requireCloudSession(user, currentBusinessId);
       if (!record.clientId || !record.professionalId || !record.professionalName.trim() || !record.treatmentName.trim()) {
         throw new Error('Completá la profesional y el tratamiento antes de guardar.');
       }
-      const id = createRecordId('treat');
+      const id = record.idempotencyKey || createRecordId('treat');
+      const { idempotencyKey: _idempotencyKey, ...recordData } = record;
+      if (record.idempotencyKey) {
+        const existingRecord = await getDocFromServer(
+          doc(db, `businesses/${currentBusinessId}/treatmentRecords`, id)
+        );
+        if (existingRecord.exists()) return id;
+      }
       const newRecord: TreatmentRecord = {
-        ...record,
+        ...recordData,
         id,
         businessId: currentBusinessId,
         date: record.date || getTodayDateString(),
