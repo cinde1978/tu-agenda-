@@ -34,7 +34,7 @@ const COLLECTIONS = new Set([
   'clients', 'services', 'staff', 'appointments', 'appointmentSeries',
   'treatmentRecords', 'cashMovements', 'giftCards', 'resources',
   'professionalClients', 'professionalStaff', 'professionalAppointments',
-  'businesses'
+  'publicInfo', 'businesses'
 ]);
 
 const app = express();
@@ -94,7 +94,7 @@ app.get('/api/v1/backup', async (_req, res) => {
       businessId: BUSINESS_ID, business: null,
       clients: [], services: [], staff: [], appointments: [], appointmentSeries: [],
       treatmentRecords: [], cashMovements: [], giftCards: [], resources: [],
-      professionalClients: [], professionalStaff: [], professionalAppointments: [],
+      professionalClients: [], professionalStaff: [], professionalAppointments: [], publicInfo: [],
     };
     for (const row of result.rows) {
       if (row.collection_name === 'businesses' && row.record_id === BUSINESS_ID) backup.business = row.data;
