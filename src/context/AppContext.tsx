@@ -1909,6 +1909,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           await setDoc(doc(db, `businesses/${currentBusinessId}/services`, srv.id), srv);
         } catch (err) {
           handleFirestoreError(err, OperationType.UPDATE, `businesses/${currentBusinessId}/services/${srv.id}`);
+          throw err;
         }
       }
       // Reflect the change locally only after Firestore confirms the write.
