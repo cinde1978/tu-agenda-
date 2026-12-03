@@ -33,8 +33,7 @@ service cloud.firestore {
         && request.resource.data.professionalId is string
         && exists(/databases/$(database)/documents/businesses/$(businessId)/staff/$(request.resource.data.professionalId))
         && get(/databases/$(database)/documents/businesses/$(businessId)/staff/$(request.resource.data.professionalId)).data.active == true
-        && get(/databases/$(database)/documents/businesses/$(businessId)/staff/$(request.resource.data.professionalId)).data.name == request.resource.data.professionalName
-        && request.resource.data.professionalName is string && request.resource.data.professionalName.size() > 0
+                && request.resource.data.professionalName is string && request.resource.data.professionalName.size() > 0
         && request.resource.data.treatmentName is string && request.resource.data.treatmentName.size() > 0 && request.resource.data.treatmentName.size() <= 200
         && request.resource.data.zones is string && request.resource.data.zones.size() <= 1000
         && request.resource.data.observations is string && request.resource.data.observations.size() <= 4000
