@@ -158,13 +158,18 @@ app.get('/api/v1/changes', async (req, res) => {
       [BUSINESS_ID, after]
     );
     if (!audit.rowCount) return res.json({ changes: [], cursor: after });
-    const keys = [...new Map(audit.rows
-      .filter(row => row.action !== 'delete')
-      .map(row => [row.collection_name + ':' + row.record_id, row])).values()];
+    // Emit only the last event for each record in this page. Otherwise a
+    // create/update followed by a delete could be returned as an "upsert"
+    // whose record is already gone, confusing clients applying the change feed.
+    const latestEvents = [...new Map(audit.rows.map(row => [
+      row.collection_name + ':' + row.record_id,
+      row,
+    ])).values()].sort((a, b) => Number(a.id) - Number(b.id));
+    const keys = latestEvents.filter(row => row.action !== 'delete');
     let current = [];
     if (keys.length) {
       const values = [BUSINESS_ID];
-      const clauses = keys.map((key, index) => {
+      const clauses = keys.map(key => {
         values.push(key.collection_name, key.record_id);
         return `(collection_name=${values.length - 1} AND record_id=${values.length})`;
       });
@@ -176,7 +181,7 @@ app.get('/api/v1/changes', async (req, res) => {
       current = rows.rows;
     }
     const latestByKey = new Map(current.map(row => [row.collection_name + ':' + row.id, row]));
-    const changes = audit.rows.map(row => ({
+    const changes = latestEvents.map(row => ({
       cursor: Number(row.id),
       collection: row.collection_name,
       id: row.record_id,
