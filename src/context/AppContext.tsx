@@ -8,6 +8,7 @@ import {
   deleteDoc,
   onSnapshot,
   getDocs,
+  getDocFromServer,
   writeBatch
 } from 'firebase/firestore';
 import {
@@ -353,14 +354,14 @@ interface AppContextType {
   enableDemoMode: () => void;
   updateBusiness: (updated: Partial<Business>) => Promise<void>;
   updateWhatsAppReminderTemplate: (template: string) => Promise<void>;
-  createAppointment: (apt: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'recurrenceSeriesId'>) => Promise<string>;
+  createAppointment: (apt: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'recurrenceSeriesId'> & { idempotencyKey?: string }) => Promise<string>;
   cancelAppointmentSeries: (seriesId: string, fromDate: string) => Promise<void>;
   updateAppointment: (apt: Appointment) => Promise<void>;
   deleteAppointment: (id: string) => Promise<void>;
   markAppointmentCompleted: (apt: Appointment, collectedRemaining: number, paymentMethod: Appointment['paymentMethod']) => Promise<void>;
-  createClient: (cli: Omit<Client, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'totalVisits' | 'totalSpent'>) => Promise<string>;
+  createClient: (cli: Omit<Client, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'totalVisits' | 'totalSpent'> & { idempotencyKey?: string }) => Promise<string>;
   treatmentRecords: TreatmentRecord[];
-  createTreatmentRecord: (record: Omit<TreatmentRecord, 'id' | 'businessId' | 'createdAt'>) => Promise<string>;
+  createTreatmentRecord: (record: Omit<TreatmentRecord, 'id' | 'businessId' | 'createdAt'> & { idempotencyKey?: string }) => Promise<string>;
   updateClient: (cli: Client) => Promise<void>;
   deleteClient: (id: string, deleteTreatmentHistory?: boolean) => Promise<void>;
   createService: (srv: Omit<Service, 'id' | 'businessId' | 'createdAt'>) => Promise<string>;
@@ -369,7 +370,7 @@ interface AppContextType {
   createStaff: (stf: Omit<StaffMember, 'id' | 'businessId' | 'createdAt'>) => Promise<string>;
   updateStaff: (stf: StaffMember) => Promise<void>;
   deleteStaff: (id: string) => Promise<void>;
-  createCashMovement: (mov: Omit<CashMovement, 'id' | 'businessId' | 'createdAt'>) => Promise<string>;
+  createCashMovement: (mov: Omit<CashMovement, 'id' | 'businessId' | 'createdAt'> & { idempotencyKey?: string }) => Promise<string>;
   deleteCashMovement: (id: string) => Promise<void>;
   createGiftCard: (gc: Omit<GiftCard, 'id' | 'businessId' | 'createdAt' | 'updatedAt'>, registerCashMovement?: boolean) => Promise<string>;
   redeemGiftCard: (code: string, redemptionData: { staffId?: string; staffName?: string; branchId: BranchId; notes?: string }) => Promise<{ success: boolean; giftCard: GiftCard }>;
@@ -1235,10 +1236,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Appointments actions
   const createAppointment = useCallback(
-    async (aptData: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'recurrenceSeriesId'>): Promise<string> => {
+    async (aptData: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'recurrenceSeriesId'> & { idempotencyKey?: string }): Promise<string> => {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
-      const id = createRecordId('apt');
+      const id = aptData.idempotencyKey || createRecordId('apt');
+      // If a previous attempt already reached Firestore, treat this retry as the same booking.
+      // This must happen before availability checks, which would otherwise see the saved slot as a conflict.
+      if (aptData.idempotencyKey) {
+        // First use the live snapshot for a fast path, then ask the server directly.
+        // The listener may still be behind when a previous write succeeded.
+        if (rawAppointments.some((appointment) => appointment.id === id)) {
+          return id;
+        }
+        const existingAppointment = await getDocFromServer(
+          doc(db, `businesses/${currentBusinessId}/appointments`, id)
+        );
+        if (existingAppointment.exists()) {
+          return id;
+        }
+      }
       const today = getTodayDateString();
       const targetBranch: BranchId = aptData.branchId || activeSingleBranch;
       const duration = Math.max(5, Number(aptData.durationMinutes || 30));
@@ -1658,7 +1674,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Client actions
   const createClient = useCallback(
-    async (cliData: Omit<Client, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'totalVisits' | 'totalSpent'>): Promise<string> => {
+    async (cliData: Omit<Client, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'totalVisits' | 'totalSpent'> & { idempotencyKey?: string }): Promise<string> => {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
       const cleanName = (cliData.name || '').trim();
@@ -1683,10 +1699,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return existing.id;
       }
 
-      const id = createRecordId('cli');
+      const id = cliData.idempotencyKey || createRecordId('cli');
+      const { idempotencyKey: _idempotencyKey, ...clientData } = cliData;
       const today = getTodayDateString();
       const newClient: Client = {
-        ...cliData,
+        ...clientData,
         id,
         businessId: currentBusinessId,
         totalVisits: 0,
@@ -1697,11 +1714,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const cleanClient: Client = JSON.parse(JSON.stringify(newClient));
 
-      setClients((prev) => {
-        // Double check inside state updater
-        if (prev.some((c) => c.id === id || (cleanName && c.name.trim().toLowerCase() === cleanName.toLowerCase()))) {
-          return prev;
+      if (user && currentBusinessId) {
+        try {
+          // A retry from the same appointment form reuses this client document ID.
+          // Await the cloud write before reporting success or updating local state.
+          await setDoc(doc(db, `businesses/${currentBusinessId}/clients`, id), cleanClient);
+        } catch (err) {
+          handleFirestoreError(err, OperationType.CREATE, `businesses/${currentBusinessId}/clients/${id}`);
+          throw err;
         }
+      }
+
+      setClients((prev) => {
+        if (prev.some((c) => c.id === id)) return prev;
         const nextClients = [cleanClient, ...prev];
         try {
           const stored = localStorage.getItem(LOCAL_STORAGE_KEY);
@@ -1715,28 +1740,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         return nextClients;
       });
-
-      if (user && currentBusinessId) {
-        try {
-          await setDoc(doc(db, `businesses/${currentBusinessId}/clients`, id), cleanClient);
-        } catch (err) {
-          handleFirestoreError(err, OperationType.CREATE, `businesses/${currentBusinessId}/clients/${id}`);
-        }
-      }
       return id;
     },
     [currentBusinessId, user, clients]
   );
 
   const createTreatmentRecord = useCallback(
-    async (record: Omit<TreatmentRecord, 'id' | 'businessId' | 'createdAt'>): Promise<string> => {
+    async (record: Omit<TreatmentRecord, 'id' | 'businessId' | 'createdAt'> & { idempotencyKey?: string }): Promise<string> => {
       requireCloudSession(user, currentBusinessId);
       if (!record.clientId || !record.professionalId || !record.professionalName.trim() || !record.treatmentName.trim()) {
         throw new Error('Completá la profesional y el tratamiento antes de guardar.');
       }
-      const id = createRecordId('treat');
+      const id = record.idempotencyKey || createRecordId('treat');
+      const { idempotencyKey: _idempotencyKey, ...recordData } = record;
+      if (record.idempotencyKey) {
+        const existingRecord = await getDocFromServer(
+          doc(db, `businesses/${currentBusinessId}/treatmentRecords`, id)
+        );
+        if (existingRecord.exists()) return id;
+      }
       const newRecord: TreatmentRecord = {
-        ...record,
+        ...recordData,
         id,
         businessId: currentBusinessId,
         date: record.date || getTodayDateString(),
@@ -2007,15 +2031,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Cash movement actions
   const createCashMovement = useCallback(
-    async (movData: Omit<CashMovement, 'id' | 'businessId' | 'createdAt'>): Promise<string> => {
+    async (movData: Omit<CashMovement, 'id' | 'businessId' | 'createdAt'> & { idempotencyKey?: string }): Promise<string> => {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
-      const id = createRecordId('csh');
+      const id = movData.idempotencyKey || createRecordId('csh');
+      const { idempotencyKey: _idempotencyKey, ...movementData } = movData;
       const today = getTodayDateString();
-      const targetBranch: BranchId = movData.branchId || activeSingleBranch;
+      const targetBranch: BranchId = movementData.branchId || activeSingleBranch;
       const newMovement: CashMovement = JSON.parse(
         JSON.stringify({
-          ...movData,
+          ...movementData,
           id,
           businessId: currentBusinessId,
           branchId: targetBranch,
@@ -2027,18 +2052,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         })
       );
 
-      setCashMovements((prev) => {
-        if (prev.some((m) => m.id === id)) return prev;
-        return [newMovement, ...prev];
-      });
-
       if (user && currentBusinessId) {
         try {
           await setDoc(doc(db, `businesses/${currentBusinessId}/cashMovements`, id), newMovement);
         } catch (err) {
           handleFirestoreError(err, OperationType.CREATE, `businesses/${currentBusinessId}/cashMovements/${id}`);
+          throw err;
         }
       }
+
+      setCashMovements((prev) => {
+        if (prev.some((m) => m.id === id)) return prev;
+        return [newMovement, ...prev];
+      });
 
       if (selectedBranch !== 'ambas' && targetBranch !== selectedBranch) {
         setSelectedBranch(targetBranch);

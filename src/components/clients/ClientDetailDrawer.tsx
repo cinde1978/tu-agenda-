@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   X,
   User,
@@ -43,6 +43,8 @@ export function ClientDetailDrawer({
   const [deleteError, setDeleteError] = useState('');
   const [showTreatmentForm, setShowTreatmentForm] = useState(false);
   const [savingTreatment, setSavingTreatment] = useState(false);
+  const treatmentSubmittingRef = useRef(false);
+  const treatmentRequestRef = useRef<{ signature: string; key: string } | null>(null);
   const [treatmentError, setTreatmentError] = useState('');
   const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const [treatmentDate, setTreatmentDate] = useState(localToday);
@@ -56,15 +58,25 @@ export function ClientDetailDrawer({
 
   const handleSaveTreatment = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (treatmentSubmittingRef.current) return;
     const professional = staff.find((member) => member.id === professionalId);
     if (!professional) {
       setTreatmentError('Seleccioná la profesional que realizó la sesión.');
       return;
     }
+    treatmentSubmittingRef.current = true;
+    const signature = JSON.stringify([client.id, treatmentDate, professional.id, treatmentName, treatmentZones, treatmentObservations]);
+    if (!treatmentRequestRef.current || treatmentRequestRef.current.signature !== signature) {
+      const key = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `treat_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+      treatmentRequestRef.current = { signature, key };
+    }
     setSavingTreatment(true);
     setTreatmentError('');
     try {
       await createTreatmentRecord({
+        idempotencyKey: treatmentRequestRef.current.key,
         clientId: client.id,
         date: treatmentDate,
         professionalId: professional.id,
@@ -73,6 +85,7 @@ export function ClientDetailDrawer({
         zones: treatmentZones,
         observations: treatmentObservations,
       });
+      treatmentRequestRef.current = null;
       setTreatmentName('');
       setTreatmentZones('');
       setTreatmentObservations('');
@@ -82,6 +95,7 @@ export function ClientDetailDrawer({
     } catch (error) {
       setTreatmentError(error instanceof Error ? error.message : 'No se pudo guardar la sesión. Revisá la conexión e intentá nuevamente.');
     } finally {
+      treatmentSubmittingRef.current = false;
       setSavingTreatment(false);
     }
   };

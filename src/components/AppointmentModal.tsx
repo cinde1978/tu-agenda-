@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   X,
   Calendar,
@@ -171,6 +171,9 @@ export function AppointmentModal({
 
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
+  const submissionIdRef = useRef<string>(`apt_${typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID().replace(/-/g, '') : `${Date.now()}_${Math.random().toString(36).slice(2)}`}`);
+  const submissionCashSnapshotRef = useRef<any>(null);
   const [showCustomTimeInput, setShowCustomTimeInput] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
 
@@ -721,8 +724,14 @@ export function AppointmentModal({
     let finalClientName = clientName.trim();
     let finalClientPhone = clientPhone.trim();
 
+    // A retry may already exist in the live agenda if Firestore saved it but the response was delayed.
+    // Reuse that same idempotency key instead of rejecting it as its own schedule conflict.
+    const isRetryOfSavedAppointment = sourceAppointments.some(
+      (appointment) => appointment.id === submissionIdRef.current
+    );
+
     // Strict availability, real duration, non-working day, branch, pause, and overlap enforcement BEFORE creating client
-    if (status !== 'cancelado') {
+    if (status !== 'cancelado' && !isRetryOfSavedAppointment) {
       if (!selectedStaff) {
         setErrorMsg('Debes seleccionar un profesional válido.');
         return;
@@ -760,13 +769,19 @@ export function AppointmentModal({
       return;
     }
 
+    if (isNewClientMode && !newClientName.trim()) {
+      setErrorMsg('Falta completar dato obligatorio: Cliente (Nombre y Apellido).');
+      return;
+    }
+
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+
     if (isNewClientMode) {
-      if (!newClientName.trim()) {
-        setErrorMsg('Falta completar dato obligatorio: Cliente (Nombre y Apellido).');
-        return;
-      }
       try {
         finalClientId = await createClient({
+          idempotencyKey: `cli_${submissionIdRef.current}`,
           name: newClientName.trim(),
           phone: newClientPhone.trim(),
           whatsapp: newClientWhatsApp.trim() || newClientPhone.trim(),
@@ -777,16 +792,19 @@ export function AppointmentModal({
         finalClientPhone = newClientPhone.trim() || newClientWhatsApp.trim();
       } catch (err: any) {
         setErrorMsg(err.message || 'Error al registrar el cliente');
+        isSubmittingRef.current = false;
+        setIsSubmitting(false);
         return;
       }
     }
 
     if (!finalClientName) {
       setErrorMsg('Falta completar dato obligatorio: Cliente.');
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
       return;
     }
 
-    setIsSubmitting(true);
     try {
       const srvObj =
         serviceId && serviceId !== '__custom__'
@@ -829,7 +847,20 @@ export function AppointmentModal({
           onClose();
         }, 250);
       } else {
+        // Preserve the original deposit details for retries after the appointment has been saved.
+        if (!submissionCashSnapshotRef.current) {
+          submissionCashSnapshotRef.current = {
+            registerDepositInCash,
+            depositAmount: Number(depositAmount),
+            date,
+            branchId,
+            paymentMethod,
+            clientName: finalClientName,
+            serviceName: finalServiceName,
+          };
+        }
         const newId = await createAppointment({
+          idempotencyKey: submissionIdRef.current,
           clientId: finalClientId,
           clientName: finalClientName,
           clientPhone: finalClientPhone,
@@ -854,17 +885,19 @@ export function AppointmentModal({
           recurrenceType: repeatWeekly && status !== 'cancelado' && status !== 'completado' ? 'weekly' : undefined,
         });
 
-        if (registerDepositInCash && depositAmount > 0) {
+        const cashSnapshot = submissionCashSnapshotRef.current;
+        if (cashSnapshot?.registerDepositInCash && cashSnapshot.depositAmount > 0) {
           await createCashMovement({
-            date,
-            branchId,
+            idempotencyKey: `csh_${newId}`,
+            date: cashSnapshot.date,
+            branchId: cashSnapshot.branchId,
             type: 'ingreso',
             category: 'seña',
-            amount: Number(depositAmount),
-            paymentMethod: paymentMethod === 'pendiente' ? 'efectivo' : paymentMethod,
+            amount: cashSnapshot.depositAmount,
+            paymentMethod: cashSnapshot.paymentMethod === 'pendiente' ? 'efectivo' : cashSnapshot.paymentMethod,
             description: `[${
-              branchId === 'sucursal_2' ? 'Soham Rioja' : 'Soham Montevideo'
-            }] Seña para turno de ${finalClientName} (${finalServiceName})`,
+              cashSnapshot.branchId === 'sucursal_2' ? 'Soham Rioja' : 'Soham Montevideo'
+            }] Seña para turno de ${cashSnapshot.clientName} (${cashSnapshot.serviceName})`,
             appointmentId: newId,
           });
         }
@@ -908,6 +941,7 @@ export function AppointmentModal({
       console.error(err);
       setErrorMsg(err.message || 'Error al guardar el turno');
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -941,7 +975,8 @@ export function AppointmentModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 hover:bg-white/20 rounded-lg text-white/80 hover:text-white transition-colors cursor-pointer"
+            disabled={isSubmitting}
+            className="p-1.5 hover:bg-white/20 rounded-lg text-white/80 hover:text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <X className="w-5 h-5" />
           </button>
@@ -1883,7 +1918,8 @@ export function AppointmentModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 rounded-xl border-2 border-[#1E3A8A] bg-white hover:bg-slate-50 text-[#1E3A8A] font-black text-sm shadow-2xs transition-colors cursor-pointer"
+              disabled={isSubmitting}
+              className="px-5 py-2.5 rounded-xl border-2 border-[#1E3A8A] bg-white hover:bg-slate-50 text-[#1E3A8A] font-black text-sm shadow-2xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Cancelar
             </button>

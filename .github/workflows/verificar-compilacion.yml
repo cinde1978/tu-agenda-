@@ -6,6 +6,9 @@ on:
       - mejoras-secretaria-nov-2026
       - mejoras-soham-profesionales-recurrentes
       - integracion-soham-segura
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
