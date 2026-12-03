@@ -1146,6 +1146,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               await batch.commit();
             }
             attachSubcollections();
+            await recoverLocalRecords();
+            if (isCancelled) return;
             setIsLoadingData(false);
           } catch (err) {
             handleFirestoreError(err, OperationType.WRITE, `businesses/${currentBusinessId}`);
