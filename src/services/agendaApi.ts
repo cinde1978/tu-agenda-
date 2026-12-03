@@ -2,6 +2,28 @@ import { auth } from '../firebase';
 
 const API_BASE = '/api/v1';
 
+export type AgendaCollectionName =
+  | 'clients' | 'services' | 'staff' | 'appointments' | 'appointmentSeries'
+  | 'treatmentRecords' | 'cashMovements' | 'giftCards' | 'resources'
+  | 'professionalClients' | 'professionalStaff' | 'professionalAppointments'
+  | 'businesses';
+
+export type AgendaSnapshot = {
+  business: Record<string, unknown> | null;
+  clients: Record<string, unknown>[];
+  services: Record<string, unknown>[];
+  staff: Record<string, unknown>[];
+  appointments: Record<string, unknown>[];
+  appointmentSeries: Record<string, unknown>[];
+  treatmentRecords: Record<string, unknown>[];
+  cashMovements: Record<string, unknown>[];
+  giftCards: Record<string, unknown>[];
+  resources: Record<string, unknown>[];
+  professionalClients: Record<string, unknown>[];
+  professionalStaff: Record<string, unknown>[];
+  professionalAppointments: Record<string, unknown>[];
+};
+
 type ApiRecord<T> = {
   id: string;
   data: T;
@@ -35,17 +57,31 @@ function safeSegment(value: string): string {
   return encodeURIComponent(value);
 }
 
-/** Lista una colección autorizada desde la API nueva. */
-export async function listAgendaRecords<T>(collection: string): Promise<ApiRecord<T>[]> {
-  const result = await request<{ items: ApiRecord<T>[] }>(
-    `/collections/${safeSegment(collection)}`
-  );
+/** Devuelve registros con metadatos de revisión para control de concurrencia. */
+export async function listAgendaRecords<T>(collection: AgendaCollectionName): Promise<ApiRecord<T>[]> {
+  const result = await request<{ items: ApiRecord<T>[] }>(`/collections/${safeSegment(collection)}`);
   return result.items;
+}
+
+/** Adapta la respuesta del servidor al formato de arrays que consume el estado de la agenda. */
+export async function loadAgendaSnapshot(): Promise<AgendaSnapshot> {
+  const names: AgendaCollectionName[] = [
+    'businesses', 'clients', 'services', 'staff', 'appointments', 'appointmentSeries',
+    'treatmentRecords', 'cashMovements', 'giftCards', 'resources',
+    'professionalClients', 'professionalStaff', 'professionalAppointments',
+  ];
+  const pairs = await Promise.all(names.map(async name => [name, await listAgendaRecords(name)] as const));
+  const snapshot = Object.fromEntries(pairs.map(([name, rows]) => [
+    name,
+    rows.map(row => ({ ...row.data, id: row.id })),
+  ])) as unknown as AgendaSnapshot;
+  snapshot.business = snapshot.businesses?.[0] ?? null;
+  return snapshot;
 }
 
 /** Guarda conservando el ID existente y detectando cambios concurrentes si se pasa revisión. */
 export async function saveAgendaRecord<T extends { id: string }>(
-  collection: string,
+  collection: AgendaCollectionName,
   record: T,
   expectedRevision?: number,
 ): Promise<{ id: string; revision: number; updatedAt: string }> {
@@ -59,7 +95,7 @@ export async function saveAgendaRecord<T extends { id: string }>(
 
 /** Elimina un registro en la API nueva. */
 export async function deleteAgendaRecord(
-  collection: string,
+  collection: AgendaCollectionName,
   id: string,
 ): Promise<{ deleted: boolean }> {
   return request(
