@@ -52,6 +52,8 @@ const LOCAL_STORAGE_KEY = 'tu_agenda_lista_data_v4_clean';
 const LEGACY_LOCAL_STORAGE_KEYS = ['tu_agenda_lista_data_v3', 'tu_agenda_lista_data_v2'];
 const LOCAL_BACKUP_KEY = 'tu_agenda_backup_pre_clean_v1';
 const CLEAN_START_VERSION = '2026-10-31';
+const ADMIN_EMAILS = ['lineadesconocida317@gmail.com', 'rosariosoham@gmail.com'];
+const PROFESSIONAL_EMAIL = 'soham.profesionales@gmail.com';
 function requireCloudSession(user: User | null, businessId: string | null | undefined): asserts user is User {
   if (!user || !businessId) {
     throw new Error('La sesión de la agenda no está conectada. Iniciá sesión nuevamente antes de guardar cambios. No se guardó ningún dato.');
@@ -479,23 +481,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const IRIS_OWNER_UID = '7s53P27wzQWuTYCbDxvCSlIM58n2';
   const SHARED_BUSINESS_ID = 'biz_7s53P27wzQWuTYCbDxvC';
 
-  const isProfessional = user?.email?.toLowerCase() === 'soham.profesionales@gmail.com';
-  const isAdmin = Boolean(user && (user.uid === IRIS_OWNER_UID || user.uid === 'mPGgPnM9mgf4T1TjWKVhII6bONZ2'));
+  const isProfessional = user?.email?.toLowerCase() === PROFESSIONAL_EMAIL;
+  const isAdmin = Boolean(user?.email && ADMIN_EMAILS.includes(user.email.toLowerCase()));
 
   const currentBusinessId = useMemo(() => {
     if (!user) return 'biz_local_active';
-    if (user.email?.toLowerCase() === 'soham.profesionales@gmail.com') return SHARED_BUSINESS_ID;
-
-    if (user.uid === IRIS_OWNER_UID) {
-      return SHARED_BUSINESS_ID;
-    }
-
-    // Secretaria autorizada por UID: no depender del correo verificado,
-    // que puede variar según el proveedor de inicio de sesión.
-    if (user.uid === 'mPGgPnM9mgf4T1TjWKVhII6bONZ2') {
-      return SHARED_BUSINESS_ID;
-    }
-
+    const email = user.email?.toLowerCase() || '';
+    if (email === PROFESSIONAL_EMAIL || ADMIN_EMAILS.includes(email)) return SHARED_BUSINESS_ID;
     return `biz_${user.uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 20)}`;
   }, [user]);
 
@@ -635,10 +627,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const recoverLocalRecords = async () => {
       if (recoveryAttempted || isCancelled || isProfessional) return;
       recoveryAttempted = true;
-      if (
-        user.uid !== '7s53P27wzQWuTYCbDxvCSlIM58n2' &&
-        user.uid !== 'mPGgPnM9mgf4T1TjWKVhII6bONZ2'
-      ) return;
+      if (!user.email || !ADMIN_EMAILS.includes(user.email.toLowerCase())) return;
 
       try {
         const candidates: Partial<LocalStoredState>[] = [];
@@ -668,13 +657,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const arrays: Array<{ name: string; values: unknown[] }> = [
           { name: 'clients', values: [] },
           { name: 'services', values: [] },
+          { name: 'staff', values: [] },
           { name: 'appointments', values: [] },
           { name: 'cashMovements', values: [] },
           { name: 'giftCards', values: [] },
           { name: 'resources', values: [] },
         ];
+        // Restore the business profile from the local backup when present.
+        const localBusiness = candidates.find((candidate) => candidate.business && typeof candidate.business === 'object')?.business;
+        if (localBusiness && !isCancelled) {
+          const restoredBusiness = JSON.parse(JSON.stringify({
+            ...sanitizeBusinessConfig(localBusiness as Business),
+            id: currentBusinessId,
+            ownerId: user.uid,
+          }));
+          await setDoc(doc(db, 'businesses', currentBusinessId), restoredBusiness, { merge: true });
+          setBusiness(restoredBusiness as Business);
+        }
+
         // Combine every available local snapshot, keeping the first version of each ID.
-        // Never replace an existing cloud document: this only fills missing records.
+        // Never replace an existing cloud document: collections are imported only when IDs are missing.
         for (const entry of arrays) {
           const seen = new Set<string>();
           for (const candidate of candidates) {
@@ -1144,6 +1146,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               await batch.commit();
             }
             attachSubcollections();
+            await recoverLocalRecords();
+            if (isCancelled) return;
             setIsLoadingData(false);
           } catch (err) {
             handleFirestoreError(err, OperationType.WRITE, `businesses/${currentBusinessId}`);

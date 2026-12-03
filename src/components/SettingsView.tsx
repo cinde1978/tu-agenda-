@@ -159,6 +159,48 @@ export function SettingsView({ initialTab = 'suscripcion', focusSeq }: SettingsV
   );
   const [isReminderTemplateSaved, setIsReminderTemplateSaved] = useState(false);
   const [reminderTemplateError, setReminderTemplateError] = useState('');
+  const [recoveryFileMessage, setRecoveryFileMessage] = useState('');
+  const [isStagingRecoveryFile, setIsStagingRecoveryFile] = useState(false);
+  const [recoveryFileReady, setRecoveryFileReady] = useState(false);
+
+  const handleRecoveryFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setRecoveryFileMessage('');
+    setRecoveryFileReady(false);
+    setIsStagingRecoveryFile(true);
+    try {
+      const raw = await file.text();
+      const parsed = JSON.parse(raw);
+      let snapshot: any = parsed;
+      const wrapped = parsed && typeof parsed === 'object' ? parsed['tu_agenda_lista_data_v4_clean'] : null;
+      if (typeof wrapped === 'string') snapshot = JSON.parse(wrapped);
+      else if (wrapped && typeof wrapped === 'object') snapshot = wrapped;
+      if (snapshot?.legacyData && typeof snapshot.legacyData === 'object') {
+        const nested = Object.values(snapshot.legacyData).find((value: any) => {
+          try {
+            const item = typeof value === 'string' ? JSON.parse(value) : value;
+            return item && typeof item === 'object' && ['clients', 'appointments', 'services', 'staff'].some((key) => Array.isArray(item[key]) && item[key].length > 0);
+          } catch { return false; }
+        });
+        if (nested) snapshot = typeof nested === 'string' ? JSON.parse(nested) : nested;
+      }
+      const keys = ['clients', 'appointments', 'services', 'staff', 'cashMovements', 'giftCards', 'resources'];
+      const counts: Record<string, number> = {};
+      keys.forEach((key) => { counts[key] = Array.isArray(snapshot?.[key]) ? snapshot[key].length : 0; });
+      const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+      if (!snapshot || typeof snapshot !== 'object' || total === 0) throw new Error('El archivo no contiene listas de clientes, turnos, servicios o profesionales. No se modificó ningún dato.');
+      localStorage.setItem('tu_agenda_backup_pre_clean_v1', JSON.stringify(snapshot));
+      setRecoveryFileReady(true);
+      setRecoveryFileMessage('Respaldo reconocido: ' + counts.clients + ' clientes, ' + counts.appointments + ' turnos, ' + counts.services + ' servicios y ' + counts.staff + ' profesionales. Quedó preparado; todavía no se importó a Firebase.');
+    } catch (error) {
+      setRecoveryFileReady(false);
+      setRecoveryFileMessage(error instanceof Error ? error.message : 'No se pudo leer el archivo. No se modificó ningún dato.');
+    } finally {
+      setIsStagingRecoveryFile(false);
+      event.target.value = '';
+    }
+  };
 
   useEffect(() => {
     setWhatsappReminderTemplate(business?.whatsappReminderTemplate || DEFAULT_WHATSAPP_REMINDER_TEMPLATE);
@@ -396,6 +438,18 @@ export function SettingsView({ initialTab = 'suscripcion', focusSeq }: SettingsV
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto text-[#000000]">
+      {isAdmin && (
+        <section className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 space-y-3">
+          <div className="font-black text-slate-900">Recuperar respaldo completo de Soham</div>
+          <p className="text-sm text-slate-700">Seleccioná el archivo de respaldo JSON. Primero revisaremos cuántos datos contiene; esta acción no borra ni reemplaza los datos existentes.</p>
+          <label className="inline-flex cursor-pointer items-center rounded-xl bg-[#1E3A8A] px-4 py-3 text-sm font-bold text-white">
+            {isStagingRecoveryFile ? 'Leyendo respaldo…' : 'Seleccionar archivo de respaldo'}
+            <input type="file" accept=".json,application/json,.txt,text/plain" className="hidden" onChange={handleRecoveryFile} disabled={isStagingRecoveryFile} />
+          </label>
+          {recoveryFileMessage && <p className="text-sm font-semibold text-slate-800" role="status">{recoveryFileMessage}</p>}
+          {recoveryFileReady && <button type="button" onClick={() => window.location.reload()} className="rounded-xl border-2 border-amber-500 px-4 py-2 text-sm font-black text-slate-900">Continuar recuperación en Firebase</button>}
+        </section>
+      )}
       {/* Selector de sub-sección con alto contraste y bordes visibles */}
       <div className="flex items-center gap-2 bg-slate-100 p-1.5 rounded-2xl border-2 border-slate-300 overflow-x-auto shadow-2xs">
         <button
