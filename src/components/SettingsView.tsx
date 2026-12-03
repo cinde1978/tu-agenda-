@@ -161,11 +161,13 @@ export function SettingsView({ initialTab = 'suscripcion', focusSeq }: SettingsV
   const [reminderTemplateError, setReminderTemplateError] = useState('');
   const [recoveryFileMessage, setRecoveryFileMessage] = useState('');
   const [isStagingRecoveryFile, setIsStagingRecoveryFile] = useState(false);
+  const [recoveryFileReady, setRecoveryFileReady] = useState(false);
 
   const handleRecoveryFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     setRecoveryFileMessage('');
+    setRecoveryFileReady(false);
     setIsStagingRecoveryFile(true);
     try {
       const raw = await file.text();
@@ -189,8 +191,10 @@ export function SettingsView({ initialTab = 'suscripcion', focusSeq }: SettingsV
       const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
       if (!snapshot || typeof snapshot !== 'object' || total === 0) throw new Error('El archivo no contiene listas de clientes, turnos, servicios o profesionales. No se modificó ningún dato.');
       localStorage.setItem('tu_agenda_backup_pre_clean_v1', JSON.stringify(snapshot));
+      setRecoveryFileReady(true);
       setRecoveryFileMessage('Respaldo reconocido: ' + counts.clients + ' clientes, ' + counts.appointments + ' turnos, ' + counts.services + ' servicios y ' + counts.staff + ' profesionales. Quedó preparado; todavía no se importó a Firebase.');
     } catch (error) {
+      setRecoveryFileReady(false);
       setRecoveryFileMessage(error instanceof Error ? error.message : 'No se pudo leer el archivo. No se modificó ningún dato.');
     } finally {
       setIsStagingRecoveryFile(false);
@@ -443,6 +447,7 @@ export function SettingsView({ initialTab = 'suscripcion', focusSeq }: SettingsV
             <input type="file" accept=".json,application/json,.txt,text/plain" className="hidden" onChange={handleRecoveryFile} disabled={isStagingRecoveryFile} />
           </label>
           {recoveryFileMessage && <p className="text-sm font-semibold text-slate-800" role="status">{recoveryFileMessage}</p>}
+          {recoveryFileReady && <button type="button" onClick={() => window.location.reload()} className="rounded-xl border-2 border-amber-500 px-4 py-2 text-sm font-black text-slate-900">Continuar recuperación en Firebase</button>}
         </section>
       )}
       {/* Selector de sub-sección con alto contraste y bordes visibles */}
