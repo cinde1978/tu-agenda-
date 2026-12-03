@@ -82,6 +82,30 @@ app.get('/api/v1/health', async (_req, res) => {
 
 app.use('/api/v1', authenticate);
 
+// Carga inicial en una sola consulta para evitar una ráfaga de 14 peticiones desde cada dispositivo.
+app.get('/api/v1/snapshot', async (_req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT collection_name, record_id, data, revision, updated_at FROM agenda_records WHERE business_id=$1 ORDER BY collection_name, record_id',
+      [BUSINESS_ID]
+    );
+    const names = [...COLLECTIONS].filter(name => name !== 'businesses');
+    const snapshot = Object.fromEntries(names.map(name => [name, []]));
+    snapshot.businesses = [];
+    for (const row of result.rows) {
+      const item = { ...row.data, id: row.record_id };
+      if (row.collection_name === 'businesses') snapshot.businesses.push(item);
+      else if (Array.isArray(snapshot[row.collection_name])) snapshot[row.collection_name].push(item);
+    }
+    snapshot.business = snapshot.businesses.find(item => item.id === BUSINESS_ID) || null;
+    if (!snapshot.business) return res.status(409).json({ error: 'Falta la configuración principal; no se cargó una agenda incompleta.' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(snapshot);
+  } catch {
+    res.status(500).json({ error: 'No se pudo cargar la agenda completa.' });
+  }
+});
+
 // Copia completa descargable por las cuentas autorizadas; no depende del proveedor.
 app.get('/api/v1/backup', async (_req, res) => {
   try {
