@@ -9,6 +9,7 @@ export type AgendaCollectionName =
   | 'businesses';
 
 export type AgendaSnapshot = {
+  businesses?: Record<string, unknown>[];
   business: Record<string, unknown> | null;
   clients: Record<string, unknown>[];
   services: Record<string, unknown>[];
