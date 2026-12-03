@@ -620,6 +620,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let isCancelled = false;
     let recoveryAttempted = false;
     let recurringSyncAttempted = false;
+    let projectionPreparationAttempted = false;
     let recurringSyncInterval: ReturnType<typeof setInterval> | null = null;
 
     // Recover browser-local records only for the two authorized Soham accounts.
@@ -851,6 +852,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       };
 
+      let clientsProjectionInitialSnapshot = true;
+      let staffProjectionInitialSnapshot = true;
+      let appointmentsProjectionInitialSnapshot = true;
       const clientsCollectionName = isProfessional ? 'professionalClients' : 'clients';
       const clientsRef = collection(db, `businesses/${currentBusinessId}/${clientsCollectionName}`);
       subcollectionUnsubs.push(
@@ -860,7 +864,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             const list: Client[] = [];
             snapshot.forEach((d) => list.push(d.data() as Client));
             setClients(list);
-            if (!isProfessional) void syncProfessionalProjection(currentBusinessId, 'clients', 'professionalClients', projectProfessionalClient).catch((error) => console.error('Could not sync professional client projection', error));
+            if (!isProfessional) {
+              if (clientsProjectionInitialSnapshot) clientsProjectionInitialSnapshot = false;
+              else {
+                const changes = snapshot.docChanges();
+                if (changes.length > 0) {
+                  const batch = writeBatch(db);
+                  changes.forEach((change) => {
+                    const targetRef = doc(db, `businesses/${currentBusinessId}/professionalClients`, change.doc.id);
+                    if (change.type === 'removed') batch.delete(targetRef);
+                    else batch.set(targetRef, projectProfessionalClient(change.doc.id, currentBusinessId, change.doc.data()));
+                  });
+                  void batch.commit().catch((error) => console.error('Could not update professional client projection', error));
+                }
+              }
+            }
           },
           (error) => {
             reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/${clientsCollectionName}`);
@@ -898,7 +916,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               list.push(normalizeStaffMember(raw));
             });
             setStaff(list);
-            if (!isProfessional) void syncProfessionalProjection(currentBusinessId, 'staff', 'professionalStaff', projectProfessionalStaff).catch((error) => console.error('Could not sync professional staff projection', error));
+            if (!isProfessional) {
+              if (staffProjectionInitialSnapshot) staffProjectionInitialSnapshot = false;
+              else {
+                const changes = snapshot.docChanges();
+                if (changes.length > 0) {
+                  const batch = writeBatch(db);
+                  changes.forEach((change) => {
+                    const targetRef = doc(db, `businesses/${currentBusinessId}/professionalStaff`, change.doc.id);
+                    if (change.type === 'removed') batch.delete(targetRef);
+                    else batch.set(targetRef, projectProfessionalStaff(change.doc.id, currentBusinessId, change.doc.data()));
+                  });
+                  void batch.commit().catch((error) => console.error('Could not update professional staff projection', error));
+                }
+              }
+            }
           },
           (error) => {
             reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/${staffCollectionName}`);
@@ -931,7 +963,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             snapshot.forEach((d) => list.push(d.data() as Appointment));
             setAppointments(list);
             setIsLoadingData(false);
-            if (!isProfessional) void syncProfessionalProjection(currentBusinessId, 'appointments', 'professionalAppointments', projectProfessionalAppointment).catch((error) => console.error('Could not sync professional appointment projection', error));
+            if (!isProfessional) {
+              if (appointmentsProjectionInitialSnapshot) appointmentsProjectionInitialSnapshot = false;
+              else {
+                const changes = snapshot.docChanges();
+                if (changes.length > 0) {
+                  const batch = writeBatch(db);
+                  changes.forEach((change) => {
+                    const targetRef = doc(db, `businesses/${currentBusinessId}/professionalAppointments`, change.doc.id);
+                    if (change.type === 'removed') batch.delete(targetRef);
+                    else batch.set(targetRef, projectProfessionalAppointment(change.doc.id, currentBusinessId, change.doc.data()));
+                  });
+                  void batch.commit().catch((error) => console.error('Could not update professional appointment projection', error));
+                }
+              }
+            }
           },
           (error) => {
             reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/${appointmentsCollectionName}`);
@@ -1029,6 +1075,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (isProfessional) {
             return;
           }
+          if (!projectionPreparationAttempted) {
+          projectionPreparationAttempted = true;
           try {
             await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), { professionalProjectionReady: false }, { merge: true });
             await Promise.all([
@@ -1042,6 +1090,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             console.error('Could not prepare safe professional projections', error);
             const detail = error instanceof Error ? error.message : String(error);
             setHasFirestoreError(`No se pudo preparar la vista segura para profesionales. La agenda administrativa sigue disponible; no habilites todavía la cuenta profesional. Detalle técnico: ${detail}`);
+          }
           }
           await recoverLocalRecords();
           if (isCancelled) return;
