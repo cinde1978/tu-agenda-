@@ -28,3 +28,5 @@ CREATE TABLE IF NOT EXISTS agenda_audit (
 
 CREATE INDEX IF NOT EXISTS agenda_audit_business_time_idx
   ON agenda_audit (business_id, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS agenda_audit_business_id_idx
+  ON agenda_audit (business_id, id);
