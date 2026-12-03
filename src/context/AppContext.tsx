@@ -1898,7 +1898,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (srv: Service) => {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
       requireCloudSession(user, currentBusinessId);
-      setServices((prev) => prev.map((s) => (s.id === srv.id ? srv : s)));
       if (user && currentBusinessId) {
         try {
           await setDoc(doc(db, `businesses/${currentBusinessId}/services`, srv.id), srv);
@@ -1906,6 +1905,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           handleFirestoreError(err, OperationType.UPDATE, `businesses/${currentBusinessId}/services/${srv.id}`);
         }
       }
+      // Reflect the change locally only after Firestore confirms the write.
+      setServices((prev) => prev.map((s) => (s.id === srv.id ? srv : s)));
     },
     [currentBusinessId, user]
   );
