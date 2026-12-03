@@ -103,3 +103,16 @@ export async function deleteAgendaRecord(
     { method: 'DELETE' },
   );
 }
+
+export type AgendaChange = {
+  cursor: number;
+  collection: AgendaCollectionName;
+  id: string;
+  deleted: boolean;
+  record: ApiRecord<Record<string, unknown>> | null;
+};
+
+export async function getAgendaChanges(after: number): Promise<{ changes: AgendaChange[]; cursor: number }> {
+  if (!Number.isSafeInteger(after) || after < 0) throw new Error('Cursor de sincronización no válido.');
+  return request(`/changes?after=${after}`);
+}
