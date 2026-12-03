@@ -132,6 +132,67 @@ app.get('/api/v1/changes', async (req, res) => {
   }
 });
 
+app.post('/api/v1/batch', async (req, res) => {
+  const operations = req.body?.operations;
+  if (!Array.isArray(operations) || operations.length < 1 || operations.length > 400) {
+    return res.status(400).json({ error: 'El lote debe contener entre 1 y 400 operaciones.' });
+  }
+  for (const operation of operations) {
+    if (!operation || !validCollection(operation.collection) || !validId(operation.id)) {
+      return res.status(400).json({ error: 'Hay una operación con destino no válido.' });
+    }
+    if (operation.action === 'upsert') {
+      if (!operation.data || typeof operation.data !== 'object' || Array.isArray(operation.data)) {
+        return res.status(400).json({ error: 'Cada alta o modificación debe incluir un registro válido.' });
+      }
+    } else if (operation.action !== 'delete') {
+      return res.status(400).json({ error: 'Tipo de operación no permitido.' });
+    }
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const results = [];
+    for (const operation of operations) {
+      if (operation.action === 'delete') {
+        const deleted = await client.query(
+          'DELETE FROM agenda_records WHERE business_id=$1 AND collection_name=$2 AND record_id=$3',
+          [BUSINESS_ID, operation.collection, operation.id]
+        );
+        if (deleted.rowCount) {
+          await client.query(
+            'INSERT INTO agenda_audit (business_id, collection_name, record_id, action, actor_uid, actor_email) VALUES ($1,$2,$3,$4,$5,$6)',
+            [BUSINESS_ID, operation.collection, operation.id, 'delete', req.actor.uid, req.actor.email]
+          );
+        }
+        results.push({ id: operation.id, deleted: deleted.rowCount > 0 });
+      } else {
+        const saved = await client.query(
+          `INSERT INTO agenda_records (business_id, collection_name, record_id, data, revision, updated_at)
+           VALUES ($1,$2,$3,$4::jsonb,1,NOW())
+           ON CONFLICT (business_id, collection_name, record_id)
+           DO UPDATE SET data=EXCLUDED.data, revision=agenda_records.revision+1, updated_at=NOW()
+           RETURNING revision, updated_at`,
+          [BUSINESS_ID, operation.collection, operation.id, JSON.stringify({ ...operation.data, id: operation.id })]
+        );
+        await client.query(
+          'INSERT INTO agenda_audit (business_id, collection_name, record_id, action, actor_uid, actor_email) VALUES ($1,$2,$3,$4,$5,$6)',
+          [BUSINESS_ID, operation.collection, operation.id, 'update', req.actor.uid, req.actor.email]
+        );
+        results.push({ id: operation.id, revision: saved.rows[0].revision, updatedAt: saved.rows[0].updated_at });
+      }
+    }
+    await client.query('COMMIT');
+    res.json({ results });
+  } catch {
+    await client.query('ROLLBACK').catch(() => {});
+    res.status(500).json({ error: 'No se pudo completar el lote; no se aplicaron cambios parciales.' });
+  } finally {
+    client.release();
+  }
+});
+
 app.put('/api/v1/collections/:collection/:id', async (req, res) => {
   const { collection, id } = req.params;
   if (!validCollection(collection) || !validId(id)) return res.status(400).json({ error: 'Destino no válido.' });
