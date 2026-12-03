@@ -1,11 +1,11 @@
 {
-  "projectId": "tu-agenda-lista-iris",
-  "appId": "1:316504185226:web:e3c041df40b2a3109e9073",
-  "apiKey": "AIzaSyCS20tEndIw90GbumdTIW0RC9kOOInOFCQ",
-  "authDomain": "tu-agenda-lista-iris.firebaseapp.com",
+  "projectId": "tu-agenda-lista-nueva",
+  "appId": "1:883984811665:web:66525fdb14a99bb5ffe130",
+  "apiKey": "AIzaSyAIUIJNWsNyy_K9BC37M5wt7nfBVoEGuCo",
+  "authDomain": "tu-agenda-lista-nueva.firebaseapp.com",
   "firestoreDatabaseId": "(default)",
-  "storageBucket": "tu-agenda-lista-iris.firebasestorage.app",
-  "messagingSenderId": "316504185226",
+  "storageBucket": "tu-agenda-lista-nueva.firebasestorage.app",
+  "messagingSenderId": "883984811665",
   "measurementId": "",
   "oAuthClientId": "",
   "recaptchaSiteKey": ""
