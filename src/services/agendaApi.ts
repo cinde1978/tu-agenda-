@@ -39,14 +39,27 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const user = auth.currentUser;
   if (!user) throw new Error('La sesión no está conectada. Volvé a ingresar antes de guardar.');
   const token = await user.getIdToken();
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...init.headers,
-    },
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...init.headers,
+      },
+    });
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error('El servidor tardó más de 20 segundos. No se confirmó el guardado; comprobá la agenda antes de repetir para evitar duplicados.');
+    }
+    throw new Error('No se pudo conectar con el servidor de la agenda. Revisá la conexión e intentá nuevamente.');
+  } finally {
+    clearTimeout(timeout);
+  }
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(typeof body.error === 'string' ? body.error : 'No se pudo completar la operación.');
