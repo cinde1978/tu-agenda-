@@ -2484,14 +2484,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       'cashMovements', 'giftCards', 'resources', 'treatmentRecords',
     ] as const;
     const businessRef = doc(db, 'businesses', currentBusinessId);
-    const [businessSnapshot, ...snapshots] = await Promise.all([
+    const publicProfileRef = doc(db, `businesses/${currentBusinessId}/publicInfo/profile`);
+    const [businessSnapshot, publicProfileSnapshot, ...snapshots] = await Promise.all([
       getDocFromServer(businessRef),
+      getDocFromServer(publicProfileRef),
       ...collectionNames.map((name) => getDocsFromServer(collection(db, `businesses/${currentBusinessId}/${name}`))),
     ]);
     if (!businessSnapshot.exists()) throw new Error('No se encontró el registro principal del negocio en el servidor.');
     const collections: Record<string, unknown[]> = {};
     collectionNames.forEach((name, index) => {
-      collections[name] = snapshots[index].docs.map((record) => ({ id: record.id, ...record.data() }));
+      collections[name] = snapshots[index].docs.map((record) => ({ ...record.data(), id: record.id }));
     });
     const counts = Object.fromEntries(collectionNames.map((name) => [name, collections[name].length]));
     return {
@@ -2501,7 +2503,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       source: 'Firestore server read',
       businessId: currentBusinessId,
       userEmail: user.email || '',
-      business: { id: businessSnapshot.id, ...businessSnapshot.data() },
+      business: { ...businessSnapshot.data(), id: businessSnapshot.id },
+      publicInfoProfile: publicProfileSnapshot.exists()
+        ? { ...publicProfileSnapshot.data(), id: publicProfileSnapshot.id }
+        : null,
       collections,
       counts,
       note: 'Incluye las colecciones originales del negocio. Las vistas professional* se regeneran desde clients, staff y appointments; no son datos maestros.',
