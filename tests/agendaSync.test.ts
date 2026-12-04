@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stateFromAgendaSnapshot, applyAgendaChanges } from '../src/services/agendaSync';
+import { stateFromAgendaSnapshot, applyAgendaChanges, applyAgendaBatchRevisions } from '../src/services/agendaSync';
 import { agendaAppDataFromSyncState } from '../src/services/agendaStateAdapter';
 import { buildAppointmentCompletionBatch, buildClientDeletionBatch, buildGiftCardSaleBatch, buildRecurringSeriesBatch, buildBusinessProfileBatch } from '../src/services/agendaOperations';
 import type { AgendaSnapshot, AgendaChange } from '../src/services/agendaApi';
@@ -150,4 +150,28 @@ test('las operaciones críticas se agrupan en lotes atómicos con sus claves cor
     ['businesses', 'biz_soham'],
     ['publicInfo', 'profile'],
   ]);
+});
+
+
+test('actualiza revisiones locales únicamente con la confirmación completa del servidor', () => {
+  const current = { clients: { cli_1: 3 }, appointments: { apt_1: 2 } };
+  const operations = [
+    { action: 'upsert', collection: 'appointments', id: 'apt_1', data: { id: 'apt_1' }, expectedRevision: 2 },
+    { action: 'delete', collection: 'clients', id: 'cli_1', expectedRevision: 3 },
+    { action: 'upsert', collection: 'clients', id: 'cli_2', data: { id: 'cli_2' }, expectedRevision: 0 },
+  ] as const;
+  const next = applyAgendaBatchRevisions(current, operations as never, [
+    { id: 'apt_1', revision: 3 },
+    { id: 'cli_1', deleted: true },
+    { id: 'cli_2', revision: 1 },
+  ]);
+  assert.equal(current.appointments.apt_1, 2);
+  assert.equal(next.appointments?.apt_1, 3);
+  assert.equal(next.clients?.cli_1, undefined);
+  assert.equal(next.clients?.cli_2, 1);
+  assert.throws(() => applyAgendaBatchRevisions(current, operations as never, [
+    { id: 'wrong', revision: 3 },
+    { id: 'cli_1', deleted: true },
+    { id: 'cli_2', revision: 1 },
+  ]), /orden inesperado/);
 });
