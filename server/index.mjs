@@ -142,7 +142,11 @@ app.get('/api/v1/snapshot', async (_req, res) => {
     const names = [...COLLECTIONS].filter(name => name !== 'businesses');
     const snapshot = Object.fromEntries(names.map(name => [name, []]));
     snapshot.businesses = [];
+    // Metadatos paralelos: nunca se mezclan con los datos visibles del negocio.
+    snapshot.revisions = Object.fromEntries(names.map(name => [name, {}]));
+    snapshot.revisions.businesses = {};
     for (const row of result.rows) {
+      snapshot.revisions[row.collection_name][row.record_id] = Number(row.revision);
       const item = { ...row.data, id: row.record_id };
       if (row.collection_name === 'businesses') snapshot.businesses.push(item);
       else if (Array.isArray(snapshot[row.collection_name])) snapshot[row.collection_name].push(item);
@@ -157,6 +161,10 @@ app.get('/api/v1/snapshot', async (_req, res) => {
       snapshot.business = publicProfile ? { ...publicProfile, id: BUSINESS_ID } : null;
       for (const name of ['clients', 'services', 'staff', 'appointments', 'appointmentSeries', 'cashMovements', 'giftCards', 'resources']) {
         snapshot[name] = [];
+        snapshot.revisions[name] = {};
+      }
+      for (const name of ['businesses', 'clients', 'services', 'staff', 'appointments', 'appointmentSeries', 'cashMovements', 'giftCards', 'resources']) {
+        snapshot.revisions[name] = {};
       }
     } else {
       snapshot.business = snapshot.businesses.find(item => item.id === BUSINESS_ID) || null;
