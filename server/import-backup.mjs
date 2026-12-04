@@ -74,6 +74,9 @@ try {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      // Serializa la importación con las escrituras normales de la API y mantiene
+      // el orden del cursor de auditoría para los dispositivos conectados.
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [businessId]);
       let inserted = 0;
       let existing = 0;
       for (const entry of entries) {
@@ -81,14 +84,22 @@ try {
           `INSERT INTO agenda_records
              (business_id, collection_name, record_id, data, revision, updated_at)
            VALUES ($1,$2,$3,$4::jsonb,1,NOW())
-           ON CONFLICT (business_id, collection_name, record_id) DO NOTHING`,
+           ON CONFLICT (business_id, collection_name, record_id) DO NOTHING
+           RETURNING record_id`,
           [businessId, entry.collection, entry.id, JSON.stringify(entry.data)]
         );
-        if (result.rowCount) inserted++;
-        else existing++;
+        if (result.rowCount) {
+          inserted++;
+          await client.query(
+            `INSERT INTO agenda_audit
+               (business_id, collection_name, record_id, action, actor_uid, actor_email)
+             VALUES ($1,$2,$3,'create','backup-import','migration')`,
+            [businessId, entry.collection, entry.id]
+          );
+        } else existing++;
       }
       await client.query('COMMIT');
-      console.log(`Importación terminada: ${inserted} nuevos; ${existing} ya existían y se conservaron sin cambios.`);
+      console.log(`Importación terminada: ${inserted} nuevos con auditoría; ${existing} ya existían y se conservaron sin cambios.`);
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
       throw error;
