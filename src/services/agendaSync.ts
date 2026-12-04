@@ -1,4 +1,4 @@
-import type { AgendaChange, AgendaCollectionName, AgendaSnapshot } from './agendaApi';
+import type { AgendaBatchOperation, AgendaChange, AgendaCollectionName, AgendaRevisionMap, AgendaSnapshot } from './agendaApi';
 
 export type AgendaSyncState = {
   cursor: number;
@@ -111,5 +111,39 @@ export function applyAgendaChanges(
 
   for (const collection of COLLECTION_KEYS) next[collection] = [...mutable.get(collection)!.values()];
   next.cursor = nextCursor;
+  return next;
+}
+
+
+/** Actualiza el mapa local solo después de que el servidor confirma el lote completo. */
+export function applyAgendaBatchRevisions(
+  current: AgendaRevisionMap,
+  operations: AgendaBatchOperation[],
+  results: Array<{ id: string; deleted?: boolean; revision?: number }>,
+): AgendaRevisionMap {
+  if (operations.length !== results.length) {
+    throw new Error('La respuesta del servidor no coincide con las operaciones enviadas.');
+  }
+  const next: AgendaRevisionMap = { ...current };
+  for (let index = 0; index < operations.length; index += 1) {
+    const operation = operations[index];
+    const result = results[index];
+    if (!result || result.id !== operation.id) {
+      throw new Error('El servidor devolvió los resultados en un orden inesperado.');
+    }
+    const collectionRevisions = { ...(next[operation.collection] || {}) };
+    if (operation.action === 'delete') {
+      if (result.deleted !== true && result.deleted !== false) {
+        throw new Error('El servidor no confirmó el resultado de un borrado.');
+      }
+      delete collectionRevisions[operation.id];
+    } else {
+      if (!Number.isSafeInteger(result.revision) || (result.revision as number) < 1) {
+        throw new Error('El servidor no devolvió una revisión válida para el registro guardado.');
+      }
+      collectionRevisions[operation.id] = result.revision as number;
+    }
+    next[operation.collection] = collectionRevisions;
+  }
   return next;
 }
