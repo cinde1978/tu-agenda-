@@ -290,6 +290,10 @@ app.post('/api/v1/batch', async (req, res) => {
     if (!operation || !validTarget(operation.collection, operation.id)) {
       return res.status(400).json({ error: 'Hay una operación con destino no válido.' });
     }
+    if (operation.expectedRevision !== undefined &&
+        (!Number.isSafeInteger(operation.expectedRevision) || operation.expectedRevision < 0)) {
+      return res.status(400).json({ error: 'La revisión esperada debe ser un entero mayor o igual a cero.' });
+    }
     if (operation.action === 'upsert') {
       if (!canWriteCollection(req, operation.collection, 'upsert')) return res.status(403).json({ error: 'La cuenta profesional solo puede registrar fichas de tratamiento.' });
       if (!validRecordIdentity(operation.collection, operation.id, operation.data)) {
@@ -305,10 +309,24 @@ app.post('/api/v1/batch', async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    // Ordena los commits que generan cursores de auditoría para este negocio.
+    // Serializa las escrituras y permite validar revisiones antes de modificar cualquier registro.
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [BUSINESS_ID]);
     const results = [];
     for (const operation of operations) {
+      const current = await client.query(
+        'SELECT revision FROM agenda_records WHERE business_id=$1 AND collection_name=$2 AND record_id=$3 FOR UPDATE',
+        [BUSINESS_ID, operation.collection, operation.id]
+      );
+      const exists = current.rowCount > 0;
+      if (operation.expectedRevision !== undefined) {
+        const actualRevision = exists ? Number(current.rows[0].revision) : 0;
+        if (actualRevision !== operation.expectedRevision) {
+          const conflict = new Error('El registro cambió en otro dispositivo. Actualizá la agenda antes de volver a guardar.');
+          conflict.statusCode = 409;
+          throw conflict;
+        }
+      }
+
       if (operation.action === 'delete') {
         const deleted = await client.query(
           'DELETE FROM agenda_records WHERE business_id=$1 AND collection_name=$2 AND record_id=$3',
@@ -322,10 +340,6 @@ app.post('/api/v1/batch', async (req, res) => {
         }
         results.push({ id: operation.id, deleted: deleted.rowCount > 0 });
       } else {
-        const previous = await client.query(
-          'SELECT 1 FROM agenda_records WHERE business_id=$1 AND collection_name=$2 AND record_id=$3 FOR UPDATE',
-          [BUSINESS_ID, operation.collection, operation.id]
-        );
         const saved = await client.query(
           `INSERT INTO agenda_records (business_id, collection_name, record_id, data, revision, updated_at)
            VALUES ($1,$2,$3,$4::jsonb,1,NOW())
@@ -336,15 +350,18 @@ app.post('/api/v1/batch', async (req, res) => {
         );
         await client.query(
           'INSERT INTO agenda_audit (business_id, collection_name, record_id, action, actor_uid, actor_email) VALUES ($1,$2,$3,$4,$5,$6)',
-          [BUSINESS_ID, operation.collection, operation.id, previous.rowCount ? 'update' : 'create', req.actor.uid, req.actor.email]
+          [BUSINESS_ID, operation.collection, operation.id, exists ? 'update' : 'create', req.actor.uid, req.actor.email]
         );
         results.push({ id: operation.id, revision: saved.rows[0].revision, updatedAt: saved.rows[0].updated_at });
       }
     }
     await client.query('COMMIT');
     res.json({ results });
-  } catch {
+  } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
+    if (error?.statusCode === 409) {
+      return res.status(409).json({ error: error.message });
+    }
     res.status(500).json({ error: 'No se pudo completar el lote; no se aplicaron cambios parciales.' });
   } finally {
     client.release();
