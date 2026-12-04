@@ -394,7 +394,13 @@ app.put('/api/v1/collections/:collection/:id', async (req, res) => {
       [BUSINESS_ID, collection, id]
     );
     const expected = req.body?.expectedRevision;
-    if (current.rowCount && expected !== undefined && Number(expected) !== Number(current.rows[0].revision)) {
+    if (expected !== undefined &&
+        (!Number.isSafeInteger(expected) || expected < 0)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'La revisión esperada debe ser un entero mayor o igual a cero.' });
+    }
+    const actualRevision = current.rowCount ? Number(current.rows[0].revision) : 0;
+    if (expected !== undefined && expected !== actualRevision) {
       await client.query('ROLLBACK');
       return res.status(409).json({ error: 'El registro cambió en otro dispositivo. Actualizá antes de volver a guardar.' });
     }
