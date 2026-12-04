@@ -2,6 +2,7 @@ import type { AgendaChange, AgendaCollectionName, AgendaSnapshot } from './agend
 
 export type AgendaSyncState = {
   cursor: number;
+  revisions: Partial<Record<AgendaCollectionName, Record<string, number>>>;
   business: Record<string, unknown> | null;
   clients: Record<string, unknown>[];
   services: Record<string, unknown>[];
@@ -33,7 +34,7 @@ export function stateFromAgendaSnapshot(snapshot: AgendaSnapshot): AgendaSyncSta
     throw new Error('El servidor no devolvió la configuración principal de la agenda.');
   }
 
-  const state = { cursor: snapshot.cursor, business: snapshot.business } as AgendaSyncState;
+  const state = { cursor: snapshot.cursor, business: snapshot.business, revisions: { ...(snapshot.revisions || {}) } } as AgendaSyncState;
   for (const collection of COLLECTION_KEYS) {
     const records = snapshot[collection];
     if (!Array.isArray(records)) throw new Error(`Falta la colección ${collection} en la fotografía del servidor.`);
@@ -77,6 +78,7 @@ export function applyAgendaChanges(
         throw new Error('La configuración principal de la agenda no puede eliminarse ni cambiar de negocio.');
       }
       next.business = { ...change.record.data, id: change.id };
+      next.revisions = { ...next.revisions, businesses: { ...(next.revisions.businesses || {}), [change.id]: change.record.revision } };
       continue;
     }
 
@@ -85,8 +87,12 @@ export function applyAgendaChanges(
     if (change.collection === 'publicInfo' && change.id === 'profile' && change.deleted) {
       throw new Error('El perfil público profesional no puede eliminarse durante la sincronización.');
     }
-    if (change.deleted) records.delete(change.id);
-    else {
+    if (change.deleted) {
+      records.delete(change.id);
+      const collectionRevisions = { ...(next.revisions[change.collection] || {}) };
+      delete collectionRevisions[change.id];
+      next.revisions = { ...next.revisions, [change.collection]: collectionRevisions };
+    } else {
       if (!change.record?.data || String(change.record.data.id || change.id) !== change.id) {
         // publicInfo/profile stores the business ID in its payload while the
         // Firestore-compatible document key remains "profile".
@@ -96,6 +102,7 @@ export function applyAgendaChanges(
       }
       const recordData = { ...change.record!.data, id: change.id };
       records.set(change.id, recordData);
+      next.revisions = { ...next.revisions, [change.collection]: { ...(next.revisions[change.collection] || {}), [change.id]: change.record!.revision } };
       if (change.collection === 'publicInfo' && change.id === 'profile') {
         next.business = { ...recordData, id: String(current.business?.id || recordData.id || '') };
       }
