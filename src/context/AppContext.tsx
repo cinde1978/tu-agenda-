@@ -2,6 +2,8 @@ import React, { createContext, useContext, useEffect, useState, useMemo, useCall
 import { User, onAuthStateChanged } from 'firebase/auth';
 import {
   collection,
+  query,
+  where,
   doc,
   setDoc,
   updateDoc,
@@ -770,14 +772,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return series.active && Boolean(series.generatedThrough) && series.generatedThrough < horizon;
       });
       if (pendingSeriesDocs.length === 0) return;
+      // Only future appointments can conflict with occurrences being generated.
+      // Excluding historical appointments avoids rereading the entire appointment history.
+      const today = getTodayDateString();
       const [appointmentsSnapshot, staffSnapshot] = await Promise.all([
-        getDocs(collection(db, `businesses/${currentBusinessId}/appointments`)),
+        getDocs(query(
+          collection(db, `businesses/${currentBusinessId}/appointments`),
+          where('date', '>=', today),
+          where('date', '<=', horizon)
+        )),
         getDocs(collection(db, `businesses/${currentBusinessId}/staff`)),
       ]);
       const existingAppointments = appointmentsSnapshot.docs.map((record) => record.data() as Appointment);
       const existingIds = new Set(appointmentsSnapshot.docs.map((record) => record.id));
       const availableStaff = staffSnapshot.docs.map((record) => normalizeStaffMember(record.data() as StaffMember));
-      const today = getTodayDateString();
       const seriesWarnings: string[] = [];
 
       for (const seriesDoc of pendingSeriesDocs) {
