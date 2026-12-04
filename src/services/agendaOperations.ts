@@ -10,12 +10,12 @@ import type {
 import type { AgendaBatchOperation } from './agendaApi';
 
 function upsert(
-  collection: AgendaBatchOperation extends infer _T ? string : never,
+  collection: AgendaBatchOperation['collection'],
   record: { id: string } & Record<string, unknown>,
 ): AgendaBatchOperation {
   return {
     action: 'upsert',
-    collection: collection as AgendaBatchOperation['collection'],
+    collection,
     id: record.id,
     data: { ...record },
   };
