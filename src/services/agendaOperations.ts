@@ -43,6 +43,9 @@ export function buildClientDeletionBatch(
   clientId: string,
   linkedTreatmentRecords: TreatmentRecord[],
 ): AgendaBatchOperation[] {
+  if (linkedTreatmentRecords.length > 399) {
+    throw new Error('Esta ficha tiene demasiadas sesiones para eliminarlas en una sola operación segura.');
+  }
   return [
     ...linkedTreatmentRecords.map((record) => remove('treatmentRecords', record.id)),
     remove('clients', clientId),
