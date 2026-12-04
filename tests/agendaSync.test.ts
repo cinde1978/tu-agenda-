@@ -108,6 +108,10 @@ test('las operaciones críticas se agrupan en lotes atómicos con sus claves cor
     ['delete', 'treatmentRecords', 'treat_1'],
     ['delete', 'clients', 'cli_1'],
   ]);
+  assert.throws(
+    () => buildClientDeletionBatch('cli_1', Array.from({ length: 400 }, (_, index) => ({ id: `treat_${index}` } as never))),
+    /demasiadas sesiones/,
+  );
 
   const sale = buildGiftCardSaleBatch({ id: 'gift_1' } as never, { id: 'cash_2' } as never);
   assert.deepEqual(sale.map((operation) => [operation.collection, operation.id]), [
