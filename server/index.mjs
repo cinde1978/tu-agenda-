@@ -431,8 +431,9 @@ app.use((error, _req, res, _next) => {
 });
 
 const port = Number(process.env.PORT || 8080);
-const server = app.listen(port, '127.0.0.1', () => {
-  console.log(`Tu Agenda Lista API escuchando en 127.0.0.1:${port}`);
+const host = process.env.HOST || '127.0.0.1';
+const server = app.listen(port, host, () => {
+  console.log(`Tu Agenda Lista API escuchando en ${host}:${port}`);
 });
 
 async function shutdown() {
