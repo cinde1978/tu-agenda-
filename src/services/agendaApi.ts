@@ -134,8 +134,8 @@ export async function getAgendaChanges(after: number): Promise<{ changes: Agenda
 }
 
 export type AgendaBatchOperation =
-  | { action: 'upsert'; collection: AgendaCollectionName; id: string; data: Record<string, unknown> }
-  | { action: 'delete'; collection: AgendaCollectionName; id: string };
+  | { action: 'upsert'; collection: AgendaCollectionName; id: string; data: Record<string, unknown>; expectedRevision?: number }
+  | { action: 'delete'; collection: AgendaCollectionName; id: string; expectedRevision?: number };
 
 /** Ejecuta operaciones relacionadas en una sola transacción del servidor. */
 export async function runAgendaBatch(
