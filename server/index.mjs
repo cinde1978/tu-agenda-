@@ -37,6 +37,30 @@ const COLLECTIONS = new Set([
   'publicInfo', 'businesses'
 ]);
 
+const PROFESSIONAL_EMAIL = 'soham.profesionales@gmail.com';
+const PROFESSIONAL_READ_COLLECTIONS = new Set([
+  'professionalClients', 'professionalStaff', 'professionalAppointments',
+  'treatmentRecords', 'publicInfo',
+]);
+
+function isProfessional(req) {
+  return req.actor?.email === PROFESSIONAL_EMAIL;
+}
+
+function canReadCollection(req, collection) {
+  return !isProfessional(req) || PROFESSIONAL_READ_COLLECTIONS.has(collection);
+}
+
+function requireAdministrator(req, res, next) {
+  if (isProfessional(req)) return res.status(403).json({ error: 'La cuenta profesional no tiene permiso para esta operación.' });
+  next();
+}
+
+function canWriteCollection(req, collection, action) {
+  if (!isProfessional(req)) return true;
+  return collection === 'treatmentRecords' && action === 'upsert';
+}
+
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '5mb' }));
@@ -112,7 +136,20 @@ app.get('/api/v1/snapshot', async (_req, res) => {
       if (row.collection_name === 'businesses') snapshot.businesses.push(item);
       else if (Array.isArray(snapshot[row.collection_name])) snapshot[row.collection_name].push(item);
     }
-    snapshot.business = snapshot.businesses.find(item => item.id === BUSINESS_ID) || null;
+    if (isProfessional(_req)) {
+      // La cuenta profesional nunca recibe el documento privado del negocio,
+      // caja, tarjetas, clientes administrativos ni turnos completos.
+      const publicProfile = snapshot.publicInfo.find(item => item.id === 'profile')
+        || snapshot.publicInfo[0]
+        || null;
+      snapshot.businesses = [];
+      snapshot.business = publicProfile ? { ...publicProfile, id: BUSINESS_ID } : null;
+      for (const name of ['clients', 'services', 'staff', 'appointments', 'appointmentSeries', 'cashMovements', 'giftCards', 'resources']) {
+        snapshot[name] = [];
+      }
+    } else {
+      snapshot.business = snapshot.businesses.find(item => item.id === BUSINESS_ID) || null;
+    }
     snapshot.cursor = Number(audit.rows[0].cursor);
     if (!snapshot.business) {
       await client.query('ROLLBACK');
@@ -130,7 +167,7 @@ app.get('/api/v1/snapshot', async (_req, res) => {
 });
 
 // Copia completa descargable por las cuentas autorizadas; no depende del proveedor.
-app.get('/api/v1/backup', async (_req, res) => {
+app.get('/api/v1/backup', requireAdministrator, async (_req, res) => {
   try {
     const result = await pool.query(
       'SELECT collection_name, record_id, data FROM agenda_records WHERE business_id=$1 ORDER BY collection_name, record_id',
@@ -159,6 +196,7 @@ app.get('/api/v1/backup', async (_req, res) => {
 app.get('/api/v1/collections/:collection', async (req, res) => {
   const { collection } = req.params;
   if (!validCollection(collection)) return res.status(404).json({ error: 'Colección no permitida.' });
+  if (!canReadCollection(req, collection)) return res.status(403).json({ error: 'La cuenta profesional no tiene acceso a esta colección.' });
   try {
     const result = await pool.query(
       'SELECT record_id AS id, data, revision, updated_at FROM agenda_records WHERE business_id=$1 AND collection_name=$2 ORDER BY updated_at, record_id',
@@ -188,10 +226,14 @@ app.get('/api/v1/changes', async (req, res) => {
       await client.query('COMMIT');
       return res.json({ changes: [], cursor: after });
     }
+    const pageCursor = Number(audit.rows[audit.rows.length - 1].id);
+    const visibleAuditRows = isProfessional(req)
+      ? audit.rows.filter(row => PROFESSIONAL_READ_COLLECTIONS.has(row.collection_name))
+      : audit.rows;
     // Emit only the last event for each record in this page. Otherwise a
     // create/update followed by a delete could be returned as an "upsert"
     // whose record is already gone, confusing clients applying the change feed.
-    const latestEvents = [...new Map(audit.rows.map(row => [
+    const latestEvents = [...new Map(visibleAuditRows.map(row => [
       row.collection_name + ':' + row.record_id,
       row,
     ])).values()].sort((a, b) => Number(a.id) - Number(b.id));
@@ -218,9 +260,8 @@ app.get('/api/v1/changes', async (req, res) => {
       deleted: row.action === 'delete',
       record: row.action === 'delete' ? null : (latestByKey.get(row.collection_name + ':' + row.record_id) || null),
     }));
-    const cursor = Number(audit.rows[audit.rows.length - 1].id);
     await client.query('COMMIT');
-    res.json({ changes, cursor });
+    res.json({ changes, cursor: pageCursor });
   } catch {
     await client.query('ROLLBACK').catch(() => {});
     res.status(500).json({ error: 'No se pudieron consultar los cambios.' });
@@ -239,10 +280,13 @@ app.post('/api/v1/batch', async (req, res) => {
       return res.status(400).json({ error: 'Hay una operación con destino no válido.' });
     }
     if (operation.action === 'upsert') {
+      if (!canWriteCollection(req, operation.collection, 'upsert')) return res.status(403).json({ error: 'La cuenta profesional solo puede registrar fichas de tratamiento.' });
       if (!validRecordIdentity(operation.collection, operation.id, operation.data)) {
         return res.status(400).json({ error: 'Cada alta o modificación debe incluir un registro válido.' });
       }
-    } else if (operation.action !== 'delete') {
+    } else if (operation.action === 'delete') {
+      if (!canWriteCollection(req, operation.collection, 'delete')) return res.status(403).json({ error: 'La cuenta profesional no puede eliminar registros de esta colección.' });
+    } else {
       return res.status(400).json({ error: 'Tipo de operación no permitido.' });
     }
   }
@@ -299,6 +343,7 @@ app.post('/api/v1/batch', async (req, res) => {
 app.put('/api/v1/collections/:collection/:id', async (req, res) => {
   const { collection, id } = req.params;
   if (!validTarget(collection, id)) return res.status(400).json({ error: 'Destino no válido.' });
+  if (!canWriteCollection(req, collection, 'upsert')) return res.status(403).json({ error: 'La cuenta profesional solo puede registrar fichas de tratamiento.' });
   const data = req.body?.data;
   if (!validRecordIdentity(collection, id, data)) {
     return res.status(400).json({ error: 'El registro debe ser un objeto.' });
@@ -343,6 +388,7 @@ app.put('/api/v1/collections/:collection/:id', async (req, res) => {
 app.delete('/api/v1/collections/:collection/:id', async (req, res) => {
   const { collection, id } = req.params;
   if (!validTarget(collection, id)) return res.status(400).json({ error: 'Destino no válido.' });
+  if (!canWriteCollection(req, collection, 'delete')) return res.status(403).json({ error: 'La cuenta profesional no puede eliminar registros.' });
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
