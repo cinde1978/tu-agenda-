@@ -38,6 +38,7 @@ const COLLECTIONS = new Set([
 ]);
 
 const PROFESSIONAL_EMAIL = 'soham.profesionales@gmail.com';
+const ADMIN_EMAILS = new Set(['lineadesconocida317@gmail.com', 'rosariosoham@gmail.com']);
 const PROFESSIONAL_READ_COLLECTIONS = new Set([
   'professionalClients', 'professionalStaff', 'professionalAppointments',
   'treatmentRecords', 'publicInfo',
@@ -47,18 +48,23 @@ function isProfessional(req) {
   return req.actor?.email === PROFESSIONAL_EMAIL;
 }
 
+function isAdministrator(req) {
+  return ADMIN_EMAILS.has(req.actor?.email);
+}
+
 function canReadCollection(req, collection) {
-  return !isProfessional(req) || PROFESSIONAL_READ_COLLECTIONS.has(collection);
+  if (isAdministrator(req)) return true;
+  return isProfessional(req) && PROFESSIONAL_READ_COLLECTIONS.has(collection);
 }
 
 function requireAdministrator(req, res, next) {
-  if (isProfessional(req)) return res.status(403).json({ error: 'La cuenta profesional no tiene permiso para esta operación.' });
+  if (!isAdministrator(req)) return res.status(403).json({ error: 'Esta operación requiere una cuenta administradora.' });
   next();
 }
 
 function canWriteCollection(req, collection, action) {
-  if (!isProfessional(req)) return true;
-  return collection === 'treatmentRecords' && action === 'upsert';
+  if (isAdministrator(req)) return true;
+  return isProfessional(req) && collection === 'treatmentRecords' && action === 'upsert';
 }
 
 const app = express();
@@ -72,7 +78,7 @@ async function authenticate(req, res, next) {
     if (!match) return res.status(401).json({ error: 'Sesión requerida.' });
     const decoded = await getAuth().verifyIdToken(match[1], true);
     const email = String(decoded.email || '').toLowerCase();
-    if (!decoded.email_verified || !ALLOWED_EMAILS.has(email)) {
+    if (!decoded.email_verified || !ALLOWED_EMAILS.has(email) || (!ADMIN_EMAILS.has(email) && email !== PROFESSIONAL_EMAIL)) {
       return res.status(403).json({ error: 'Usuario sin autorización para esta agenda.' });
     }
     req.actor = { uid: decoded.uid, email };
