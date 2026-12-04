@@ -436,6 +436,21 @@ app.delete('/api/v1/collections/:collection/:id', async (req, res) => {
     await client.query('BEGIN');
     // El ID de auditoría debe respetar el orden de confirmación de las escrituras.
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [BUSINESS_ID]);
+    const expected = req.body?.expectedRevision;
+    if (expected !== undefined &&
+        (!Number.isSafeInteger(expected) || expected < 0)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'La revisión esperada debe ser un entero mayor o igual a cero.' });
+    }
+    const current = await client.query(
+      'SELECT revision FROM agenda_records WHERE business_id=$1 AND collection_name=$2 AND record_id=$3 FOR UPDATE',
+      [BUSINESS_ID, collection, id]
+    );
+    const actualRevision = current.rowCount ? Number(current.rows[0].revision) : 0;
+    if (expected !== undefined && expected !== actualRevision) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'El registro cambió en otro dispositivo. Actualizá antes de eliminar.' });
+    }
     const deleted = await client.query(
       'DELETE FROM agenda_records WHERE business_id=$1 AND collection_name=$2 AND record_id=$3',
       [BUSINESS_ID, collection, id]
