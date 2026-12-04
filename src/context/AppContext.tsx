@@ -8,6 +8,7 @@ import {
   deleteDoc,
   onSnapshot,
   getDocs,
+  getDocsFromServer,
   getDocFromServer,
   writeBatch
 } from 'firebase/firestore';
@@ -427,6 +428,7 @@ interface AppContextType {
   deleteResource: (id: string) => Promise<void>;
   resetToSampleData: () => Promise<void>;
   exportAppointmentsToCSV: (dateFilter?: string, branchFilter?: StaffBranchScope) => void;
+  exportCompleteBackup: () => Promise<Record<string, unknown>>;
   exportBusinessConfiguration: () => BusinessConfigExport;
   importBusinessConfiguration: (imported: BusinessConfigExport) => Promise<{ servicesCount: number; staffCount: number }>;
 }
@@ -2469,6 +2471,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [rawAppointments, selectedBranch]
   );
 
+  // Create a complete, server-fresh backup of the business collections.
+  const exportCompleteBackup = useCallback(async (): Promise<Record<string, unknown>> => {
+    if (!user || !isAdmin || isProfessional) {
+      throw new Error('Solo la cuenta administradora puede generar el respaldo completo.');
+    }
+    if (hasFirestoreError) {
+      throw new Error('La agenda informa un problema de sincronización. No se generó el respaldo para evitar una copia incompleta.');
+    }
+    const collectionNames = [
+      'clients', 'services', 'staff', 'appointments', 'appointmentSeries',
+      'cashMovements', 'giftCards', 'resources', 'treatmentRecords',
+    ] as const;
+    const businessRef = doc(db, 'businesses', currentBusinessId);
+    const [businessSnapshot, ...snapshots] = await Promise.all([
+      getDocFromServer(businessRef),
+      ...collectionNames.map((name) => getDocsFromServer(collection(db, `businesses/${currentBusinessId}/${name}`))),
+    ]);
+    if (!businessSnapshot.exists()) throw new Error('No se encontró el registro principal del negocio en el servidor.');
+    const collections: Record<string, unknown[]> = {};
+    collectionNames.forEach((name, index) => {
+      collections[name] = snapshots[index].docs.map((record) => ({ id: record.id, ...record.data() }));
+    });
+    const counts = Object.fromEntries(collectionNames.map((name) => [name, collections[name].length]));
+    return {
+      schema: 'TuAgendaLista_FullBackup',
+      version: 1,
+      generatedAt: new Date().toISOString(),
+      source: 'Firestore server read',
+      businessId: currentBusinessId,
+      userEmail: user.email || '',
+      business: { id: businessSnapshot.id, ...businessSnapshot.data() },
+      collections,
+      counts,
+      note: 'Incluye las colecciones originales del negocio. Las vistas professional* se regeneran desde clients, staff y appointments; no son datos maestros.',
+    };
+  }, [user, isAdmin, isProfessional, hasFirestoreError, currentBusinessId]);
+
   // Export full business configuration (White-Label multi-client JSON)
   const exportBusinessConfiguration = useCallback((): BusinessConfigExport => {
     return {
@@ -2686,6 +2725,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     deleteResource,
     resetToSampleData,
     exportAppointmentsToCSV,
+    exportCompleteBackup,
     exportBusinessConfiguration,
     importBusinessConfiguration,
   };
