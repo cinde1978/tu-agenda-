@@ -6,6 +6,7 @@ on:
       - mejoras-secretaria-nov-2026
       - mejoras-soham-profesionales-recurrentes
       - integracion-soham-segura
+      - prueba-reduccion-consumo-2026-12-03
   pull_request:
     branches:
       - main
