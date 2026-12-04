@@ -11,6 +11,8 @@ export type AgendaCollectionName =
 export type AgendaSnapshot = {
   /** Cursor de auditoría tomado en la misma transacción que los registros. */
   cursor: number;
+  /** Revisiones paralelas por colección e ID para evitar sobrescrituras entre dispositivos. */
+  revisions: Partial<Record<AgendaCollectionName, Record<string, number>>>;
   businesses?: Record<string, unknown>[];
   business: Record<string, unknown> | null;
   clients: Record<string, unknown>[];
