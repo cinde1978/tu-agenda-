@@ -286,10 +286,18 @@ app.post('/api/v1/batch', async (req, res) => {
   if (!Array.isArray(operations) || operations.length < 1 || operations.length > 400) {
     return res.status(400).json({ error: 'El lote debe contener entre 1 y 400 operaciones.' });
   }
+  // Un mismo registro no puede aparecer dos veces: evita secuencias ambiguas
+  // (por ejemplo, modificar y luego borrar el mismo ID) dentro de una transacción.
+  const targets = new Set();
   for (const operation of operations) {
     if (!operation || !validTarget(operation.collection, operation.id)) {
       return res.status(400).json({ error: 'Hay una operación con destino no válido.' });
     }
+    const targetKey = `${operation.collection}/${operation.id}`;
+    if (targets.has(targetKey)) {
+      return res.status(400).json({ error: 'Un mismo registro no puede repetirse dentro del mismo lote.' });
+    }
+    targets.add(targetKey);
     if (operation.expectedRevision !== undefined &&
         (!Number.isSafeInteger(operation.expectedRevision) || operation.expectedRevision < 0)) {
       return res.status(400).json({ error: 'La revisión esperada debe ser un entero mayor o igual a cero.' });
