@@ -102,8 +102,13 @@ function validRecordBusiness(data) {
 }
 function validRecordIdentity(collection, id, data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
-  if (data.id !== undefined && data.id !== id) return false;
   if (collection === 'businesses') return id === BUSINESS_ID && data.id === BUSINESS_ID;
+  // El perfil se almacena en la clave fija "profile", pero su payload conserva
+  // el ID del negocio para que la cuenta profesional pueda identificarlo.
+  if (collection === 'publicInfo' && id === 'profile') {
+    return (data.id === BUSINESS_ID || data.id === 'profile') && validRecordBusiness(data);
+  }
+  if (data.id !== undefined && data.id !== id) return false;
   return validRecordBusiness(data);
 }
 
