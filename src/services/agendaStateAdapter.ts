@@ -67,6 +67,6 @@ export function agendaAppDataFromSyncState(
     cashMovements: isProfessional ? [] : asRecords<CashMovement>(state.cashMovements, 'cashMovements'),
     giftCards: isProfessional ? [] : asRecords<GiftCard>(state.giftCards, 'giftCards'),
     resources: isProfessional ? [] : asRecords<Resource>(state.resources, 'resources'),
-    treatmentRecords: isProfessional ? [] : asRecords<TreatmentRecord>(state.treatmentRecords, 'treatmentRecords'),
+    treatmentRecords: asRecords<TreatmentRecord>(state.treatmentRecords, 'treatmentRecords'),
   };
 }
