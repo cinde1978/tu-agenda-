@@ -137,6 +137,8 @@ export async function getAgendaChanges(after: number): Promise<{ changes: Agenda
   return request(`/changes?after=${after}`);
 }
 
+export type AgendaRevisionMap = Partial<Record<AgendaCollectionName, Record<string, number>>>;
+
 export type AgendaBatchOperation =
   | { action: 'upsert'; collection: AgendaCollectionName; id: string; data: Record<string, unknown>; expectedRevision?: number }
   | { action: 'delete'; collection: AgendaCollectionName; id: string; expectedRevision?: number };
