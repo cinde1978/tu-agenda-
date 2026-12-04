@@ -96,28 +96,33 @@ test('el adaptador profesional oculta caja y conserva fichas de tratamiento', ()
 });
 
 test('las operaciones críticas se agrupan en lotes atómicos con sus claves correctas', () => {
+  const revisions = { appointments: { apt_1: 2 }, cashMovements: {}, clients: { cli_1: 3 }, treatmentRecords: { treat_1: 4 }, giftCards: { gift_1: 5 }, appointmentSeries: { series_1: 6 }, businesses: { biz_soham: 7 }, publicInfo: { profile: 8 } };
   const completion = buildAppointmentCompletionBatch(
     { id: 'apt_1' } as never,
     { id: 'cash_1' } as never,
     { id: 'cli_1' } as never,
+    revisions,
   );
+  assert.deepEqual(completion.map((operation) => operation.expectedRevision), [2, 0, 3]);
   assert.deepEqual(completion.map((operation) => [operation.action, operation.collection, operation.id]), [
     ['upsert', 'appointments', 'apt_1'],
     ['upsert', 'cashMovements', 'cash_1'],
     ['upsert', 'clients', 'cli_1'],
   ]);
 
-  const deletion = buildClientDeletionBatch('cli_1', [{ id: 'treat_1' } as never]);
+  const deletion = buildClientDeletionBatch('cli_1', [{ id: 'treat_1' } as never], revisions);
   assert.deepEqual(deletion.map((operation) => [operation.action, operation.collection, operation.id]), [
     ['delete', 'treatmentRecords', 'treat_1'],
     ['delete', 'clients', 'cli_1'],
   ]);
+  assert.deepEqual(deletion.map((operation) => operation.expectedRevision), [4, 3]);
   assert.throws(
-    () => buildClientDeletionBatch('cli_1', Array.from({ length: 400 }, (_, index) => ({ id: `treat_${index}` } as never))),
+    () => buildClientDeletionBatch('cli_1', Array.from({ length: 400 }, (_, index) => ({ id: `treat_${index}` } as never)), revisions),
     /demasiadas sesiones/,
   );
 
-  const sale = buildGiftCardSaleBatch({ id: 'gift_1' } as never, { id: 'cash_2' } as never);
+  const sale = buildGiftCardSaleBatch({ id: 'gift_1' } as never, { id: 'cash_2' } as never, revisions);
+  assert.deepEqual(sale.map((operation) => operation.expectedRevision), [5, 0]);
   assert.deepEqual(sale.map((operation) => [operation.collection, operation.id]), [
     ['giftCards', 'gift_1'],
     ['cashMovements', 'cash_2'],
@@ -126,7 +131,9 @@ test('las operaciones críticas se agrupan en lotes atómicos con sus claves cor
   const recurring = buildRecurringSeriesBatch(
     { id: 'series_1' } as never,
     [{ id: 'apt_2' } as never, { id: 'apt_3' } as never],
+    revisions,
   );
+  assert.deepEqual(recurring.map((operation) => operation.expectedRevision), [6, 0, 0]);
   assert.deepEqual(recurring.map((operation) => [operation.collection, operation.id]), [
     ['appointmentSeries', 'series_1'],
     ['appointments', 'apt_2'],
@@ -136,7 +143,9 @@ test('las operaciones críticas se agrupan en lotes atómicos con sus claves cor
   const profile = buildBusinessProfileBatch(
     { id: 'biz_soham' } as never,
     { id: 'biz_soham', name: 'Soham' },
+    revisions,
   );
+  assert.deepEqual(profile.map((operation) => operation.expectedRevision), [7, 8]);
   assert.deepEqual(profile.map((operation) => [operation.collection, operation.id]), [
     ['businesses', 'biz_soham'],
     ['publicInfo', 'profile'],
