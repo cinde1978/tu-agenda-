@@ -76,3 +76,15 @@ Este documento es la guía obligatoria para terminar la migración sin dividir l
 ## Regla de puesta en marcha
 
 La producción actual permanece intacta mientras se desarrolla. El cambio de origen de datos se hace en una sola activación coordinada, con respaldo previo, importación validada, pruebas completas y plan de vuelta atrás. No habilitar la agenda nueva a la secretaria hasta superar todas las pruebas.
+
+
+## Hallazgos adicionales de la revisión de AppContext (04-12-2026)
+
+- **Conflictos simultáneos de agenda:** la disponibilidad de profesionales y recursos se comprueba en el cliente con el estado descargado. Dos dispositivos podrían validar el mismo horario antes de que cualquiera guarde. La API debe volver a comprobar dentro de la transacción los cruces de horario del profesional y de la cabina/recurso, excluyendo el propio turno cuando se edita. La validación exclusivamente visual no alcanza.
+- **Cancelación de series:** el flujo actual obtiene todos los turnos desde Firestore y divide la cancelación en varios lotes de hasta 400. En PostgreSQL debe obtener los turnos de la serie y cancelar serie + ocurrencias futuras en una sola transacción, sin depender de una lista desactualizada del navegador.
+- **Idempotencia:** conservar los IDs de operaciones reintentables no basta si el servidor acepta repetir una venta/cobro con un ID nuevo. Los flujos de cobro y emisión deben llevar una clave idempotente estable y el servidor debe impedir que un reintento registre dos movimientos.
+- **Gift cards:** el canje debe validar en la transacción que el estado siga siendo activa y que la sucursal coincida; la revisión evita que dos dispositivos confirmen dos cambios concurrentes, pero el servidor también debe validar el código y la regla de uso.
+- **Límites de lote:** los constructores cliente limitan series y eliminaciones a 399 registros más la operación principal. El servidor debe rechazar lotes excesivos antes de comenzar y no dividir silenciosamente una operación que se prometió atómica.
+- **Carga y recuperación:** no activar el nuevo origen mientras sigan funcionando `recoverLocalRecords`, `syncProfessionalProjection` o `syncRecurringAppointments` sobre Firestore. La inicialización y restauración deben ser procesos explícitos, auditables y separados del inicio normal de sesión.
+
+Estos puntos se agregan a los criterios obligatorios de integración y aceptación; no habilitan por sí solos el cambio de servidor.
