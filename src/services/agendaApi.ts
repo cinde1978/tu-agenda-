@@ -85,18 +85,28 @@ export async function loadAgendaSnapshot(): Promise<AgendaSnapshot> {
   return request<AgendaSnapshot>('/snapshot');
 }
 
-/** Guarda conservando el ID existente y detectando cambios concurrentes si se pasa revisión. */
-export async function saveAgendaRecord<T extends { id: string }>(
+/** Guarda un documento indicando por separado su clave y el ID que contiene el payload. */
+export async function saveAgendaDocument<T extends Record<string, unknown>>(
   collection: AgendaCollectionName,
+  documentId: string,
   record: T,
   expectedRevision?: number,
 ): Promise<{ id: string; revision: number; updatedAt: string }> {
   const payload: { data: T; expectedRevision?: number } = { data: record };
   if (expectedRevision !== undefined) payload.expectedRevision = expectedRevision;
   return request(
-    `/collections/${safeSegment(collection)}/${safeSegment(record.id)}`,
+    `/collections/${safeSegment(collection)}/${safeSegment(documentId)}`,
     { method: 'PUT', body: JSON.stringify(payload) },
   );
+}
+
+/** Atajo para documentos cuyo ID de documento coincide con record.id. */
+export async function saveAgendaRecord<T extends { id: string }>(
+  collection: AgendaCollectionName,
+  record: T,
+  expectedRevision?: number,
+): Promise<{ id: string; revision: number; updatedAt: string }> {
+  return saveAgendaDocument(collection, record.id, record, expectedRevision);
 }
 
 /** Elimina un registro en la API nueva. */
