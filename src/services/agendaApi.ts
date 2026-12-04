@@ -113,10 +113,12 @@ export async function saveAgendaRecord<T extends { id: string }>(
 export async function deleteAgendaRecord(
   collection: AgendaCollectionName,
   id: string,
+  expectedRevision?: number,
 ): Promise<{ deleted: boolean }> {
+  const payload = expectedRevision === undefined ? undefined : JSON.stringify({ expectedRevision });
   return request(
     `/collections/${safeSegment(collection)}/${safeSegment(id)}`,
-    { method: 'DELETE' },
+    { method: 'DELETE', body: payload },
   );
 }
 
