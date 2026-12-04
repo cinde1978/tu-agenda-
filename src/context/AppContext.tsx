@@ -236,6 +236,39 @@ async function syncProfessionalProjection(
   }
 }
 
+
+type ProfessionalProjectionChange = {
+  type: 'added' | 'modified' | 'removed';
+  doc: { id: string; data: () => Record<string, any> };
+};
+
+async function syncProfessionalProjectionChanges(
+  businessId: string,
+  targetName: 'professionalClients' | 'professionalStaff' | 'professionalAppointments',
+  changes: ProfessionalProjectionChange[],
+  projector: (id: string, businessId: string, raw: Record<string, any>) => Record<string, any>,
+) {
+  const key = `${businessId}/${targetName}`;
+  const previous = projectionSyncQueues.get(key) || Promise.resolve();
+  const next = previous.catch(() => undefined).then(async () => {
+    for (let offset = 0; offset < changes.length; offset += 400) {
+      const batch = writeBatch(db);
+      changes.slice(offset, offset + 400).forEach((change) => {
+        const targetRef = doc(db, `businesses/${businessId}/${targetName}`, change.doc.id);
+        if (change.type === 'removed') batch.delete(targetRef);
+        else batch.set(targetRef, projector(change.doc.id, businessId, change.doc.data()));
+      });
+      await batch.commit();
+    }
+  });
+  projectionSyncQueues.set(key, next);
+  try {
+    await next;
+  } finally {
+    if (projectionSyncQueues.get(key) === next) projectionSyncQueues.delete(key);
+  }
+}
+
 function sanitizeBusinessConfig(biz: Business): Business {
   const sanitized: Business = { ...biz };
   if (!sanitized.developerName || sanitized.developerName === '[Tu Nombre]') {
@@ -869,13 +902,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               else {
                 const changes = snapshot.docChanges();
                 if (changes.length > 0) {
-                  const batch = writeBatch(db);
-                  changes.forEach((change) => {
-                    const targetRef = doc(db, `businesses/${currentBusinessId}/professionalClients`, change.doc.id);
-                    if (change.type === 'removed') batch.delete(targetRef);
-                    else batch.set(targetRef, projectProfessionalClient(change.doc.id, currentBusinessId, change.doc.data()));
-                  });
-                  void batch.commit().catch((error) => console.error('Could not update professional client projection', error));
+                  void syncProfessionalProjectionChanges(
+                    currentBusinessId, 'professionalClients', changes, projectProfessionalClient
+                  ).catch((error) => console.error('Could not update professional client projection', error));
                 }
               }
             }
@@ -921,13 +950,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               else {
                 const changes = snapshot.docChanges();
                 if (changes.length > 0) {
-                  const batch = writeBatch(db);
-                  changes.forEach((change) => {
-                    const targetRef = doc(db, `businesses/${currentBusinessId}/professionalStaff`, change.doc.id);
-                    if (change.type === 'removed') batch.delete(targetRef);
-                    else batch.set(targetRef, projectProfessionalStaff(change.doc.id, currentBusinessId, change.doc.data()));
-                  });
-                  void batch.commit().catch((error) => console.error('Could not update professional staff projection', error));
+                  void syncProfessionalProjectionChanges(
+                    currentBusinessId, 'professionalStaff', changes, projectProfessionalStaff
+                  ).catch((error) => console.error('Could not update professional staff projection', error));
                 }
               }
             }
@@ -968,13 +993,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               else {
                 const changes = snapshot.docChanges();
                 if (changes.length > 0) {
-                  const batch = writeBatch(db);
-                  changes.forEach((change) => {
-                    const targetRef = doc(db, `businesses/${currentBusinessId}/professionalAppointments`, change.doc.id);
-                    if (change.type === 'removed') batch.delete(targetRef);
-                    else batch.set(targetRef, projectProfessionalAppointment(change.doc.id, currentBusinessId, change.doc.data()));
-                  });
-                  void batch.commit().catch((error) => console.error('Could not update professional appointment projection', error));
+                  void syncProfessionalProjectionChanges(
+                    currentBusinessId, 'professionalAppointments', changes, projectProfessionalAppointment
+                  ).catch((error) => console.error('Could not update professional appointment projection', error));
                 }
               }
             }
