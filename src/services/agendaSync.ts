@@ -82,12 +82,23 @@ export function applyAgendaChanges(
 
     const records = mutable.get(change.collection);
     if (!records) throw new Error('El servidor devolvió una colección no reconocida.');
+    if (change.collection === 'publicInfo' && change.id === 'profile' && change.deleted) {
+      throw new Error('El perfil público profesional no puede eliminarse durante la sincronización.');
+    }
     if (change.deleted) records.delete(change.id);
     else {
       if (!change.record?.data || String(change.record.data.id || change.id) !== change.id) {
-        throw new Error(`El servidor devolvió un registro incompleto en ${change.collection}.`);
+        // publicInfo/profile stores the business ID in its payload while the
+        // Firestore-compatible document key remains "profile".
+        if (!(change.collection === 'publicInfo' && change.id === 'profile' && change.record?.data)) {
+          throw new Error(`El servidor devolvió un registro incompleto en ${change.collection}.`);
+        }
       }
-      records.set(change.id, { ...change.record.data, id: change.id });
+      const recordData = { ...change.record!.data, id: change.id };
+      records.set(change.id, recordData);
+      if (change.collection === 'publicInfo' && change.id === 'profile') {
+        next.business = { ...recordData, id: String(current.business?.id || recordData.id || '') };
+      }
     }
   }
 
