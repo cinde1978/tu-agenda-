@@ -17,9 +17,15 @@ export function ExportView() {
     setSelectedBranch,
     business,
     exportAppointmentsToCSV,
+    exportCompleteBackup,
+    isAdmin,
+    isLoadingData,
+    hasFirestoreError,
   } = useApp();
   const [selectedDate, setSelectedDate] = useState(getTodayDateString());
   const [filterMode, setFilterMode] = useState<'dia' | 'todos'>('dia');
+  const [backupStatus, setBackupStatus] = useState('');
+  const [backupBusy, setBackupBusy] = useState(false);
 
   const filteredAppointments = allAppointments
     .filter((apt) => {
@@ -38,6 +44,30 @@ export function ExportView() {
     .filter((a) => a.status !== 'cancelado')
     .reduce((sum, a) => sum + (a.remainingBalance || 0), 0);
 
+  const handleCompleteBackup = async () => {
+    setBackupBusy(true);
+    setBackupStatus('Consultando los datos directamente en el servidor…');
+    try {
+      const backup = await exportCompleteBackup();
+      const json = JSON.stringify(backup, null, 2);
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'Tu_Agenda_Lista_RESPALDO_COMPLETO_' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      const counts = backup.counts as Record<string, number>;
+      const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+      setBackupStatus('Archivo generado desde Firestore: ' + total + ' registros en 9 colecciones. Guardalo en un lugar seguro. Todavía debe probarse su restauración antes de considerarlo un respaldo recuperable.');
+    } catch (error) {
+      setBackupStatus(error instanceof Error ? error.message : 'No se pudo generar el respaldo.');
+    } finally {
+      setBackupBusy(false);
+    }
+  };
   const handlePrint = () => {
     window.print();
   };
@@ -56,6 +86,21 @@ export function ExportView() {
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
+      {isAdmin && (
+        <section className="no-print rounded-2xl border-2 border-amber-300 bg-amber-50 p-5 space-y-3">
+          <div>
+            <h2 className="text-lg font-black text-slate-900">Respaldo completo de Soham</h2>
+            <p className="mt-1 text-sm text-slate-700">Descarga desde el servidor los datos de las dos sucursales: clientes, turnos, series recurrentes, servicios, profesionales, caja, gift cards, recursos y fichas de tratamientos.</p>
+          </div>
+          <button type="button" onClick={handleCompleteBackup} disabled={backupBusy || isLoadingData || Boolean(hasFirestoreError)} className="rounded-xl bg-slate-900 px-4 py-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50">
+            {backupBusy ? 'Generando respaldo…' : 'Descargar respaldo completo (.JSON)'}
+          </button>
+          {isLoadingData && <p className="text-xs font-semibold text-amber-900">Esperá a que termine de cargar la agenda.</p>}
+          {hasFirestoreError && <p role="alert" className="text-xs font-semibold text-red-800">No se habilita el respaldo mientras exista un error de sincronización.</p>}
+          {backupStatus && <p role="status" className="text-xs font-semibold text-slate-800">{backupStatus}</p>}
+          <p className="text-xs text-slate-600">El archivo contiene información privada de clientes y del negocio. Guardalo protegido y no lo compartas. Esta descarga no reemplaza todavía una copia automática ni una prueba de restauración.</p>
+        </section>
+      )}
       {/* Top Action Card - Hidden in print */}
       <div className="no-print bg-white p-5 rounded-2xl border-2 border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
