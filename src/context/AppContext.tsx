@@ -2491,6 +2491,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ...collectionNames.map((name) => getDocsFromServer(collection(db, `businesses/${currentBusinessId}/${name}`))),
     ]);
     if (!businessSnapshot.exists()) throw new Error('No se encontró el registro principal del negocio en el servidor.');
+    // Payment credentials must never be copied into a downloadable backup.
+    // The owner can re-enter the Mercado Pago access token after a future restore.
+    const businessData = businessSnapshot.data() || {};
+    const { mercadoPagoAccessToken: _excludedMercadoPagoAccessToken, ...safeBusinessData } = businessData;
     const collections: Record<string, unknown[]> = {};
     collectionNames.forEach((name, index) => {
       collections[name] = snapshots[index].docs.map((record) => ({ ...record.data(), id: record.id }));
@@ -2503,13 +2507,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       source: 'Firestore server read',
       businessId: currentBusinessId,
       userEmail: user.email || '',
-      business: { ...businessSnapshot.data(), id: businessSnapshot.id },
+      business: { ...safeBusinessData, id: businessSnapshot.id },
       publicInfoProfile: publicProfileSnapshot.exists()
         ? { ...publicProfileSnapshot.data(), id: publicProfileSnapshot.id }
         : null,
       collections,
       counts,
-      note: 'Incluye las colecciones originales del negocio. Las vistas professional* se regeneran desde clients, staff y appointments; no son datos maestros.',
+      security: { paymentAccessTokenIncluded: false, note: 'Por seguridad, el token de acceso de Mercado Pago no se incluye; debe configurarse nuevamente si se restaura el negocio.' },
+      note: 'Incluye las colecciones originales del negocio. Las vistas professional* se regeneran desde clients, staff y appointments; no son datos maestros. La restauración todavía requiere una herramienta específica y una prueba controlada.',
     };
   }, [user, isAdmin, isProfessional, hasFirestoreError, currentBusinessId]);
 
