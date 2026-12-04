@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stateFromAgendaSnapshot, applyAgendaChanges } from '../src/services/agendaSync';
 import { agendaAppDataFromSyncState } from '../src/services/agendaStateAdapter';
+import { buildAppointmentCompletionBatch, buildClientDeletionBatch, buildGiftCardSaleBatch, buildRecurringSeriesBatch, buildBusinessProfileBatch } from '../src/services/agendaOperations';
 import type { AgendaSnapshot, AgendaChange } from '../src/services/agendaApi';
 
 function snapshot(): AgendaSnapshot {
@@ -88,4 +89,48 @@ test('el adaptador profesional oculta caja y conserva fichas de tratamiento', ()
   assert.equal(data.giftCards.length, 0);
   assert.equal(data.resources.length, 0);
   assert.equal(data.services.length, 0);
+});
+
+test('las operaciones críticas se agrupan en lotes atómicos con sus claves correctas', () => {
+  const completion = buildAppointmentCompletionBatch(
+    { id: 'apt_1' } as never,
+    { id: 'cash_1' } as never,
+    { id: 'cli_1' } as never,
+  );
+  assert.deepEqual(completion.map((operation) => [operation.action, operation.collection, operation.id]), [
+    ['upsert', 'appointments', 'apt_1'],
+    ['upsert', 'cashMovements', 'cash_1'],
+    ['upsert', 'clients', 'cli_1'],
+  ]);
+
+  const deletion = buildClientDeletionBatch('cli_1', [{ id: 'treat_1' } as never]);
+  assert.deepEqual(deletion.map((operation) => [operation.action, operation.collection, operation.id]), [
+    ['delete', 'treatmentRecords', 'treat_1'],
+    ['delete', 'clients', 'cli_1'],
+  ]);
+
+  const sale = buildGiftCardSaleBatch({ id: 'gift_1' } as never, { id: 'cash_2' } as never);
+  assert.deepEqual(sale.map((operation) => [operation.collection, operation.id]), [
+    ['giftCards', 'gift_1'],
+    ['cashMovements', 'cash_2'],
+  ]);
+
+  const recurring = buildRecurringSeriesBatch(
+    { id: 'series_1' } as never,
+    [{ id: 'apt_2' } as never, { id: 'apt_3' } as never],
+  );
+  assert.deepEqual(recurring.map((operation) => [operation.collection, operation.id]), [
+    ['appointmentSeries', 'series_1'],
+    ['appointments', 'apt_2'],
+    ['appointments', 'apt_3'],
+  ]);
+
+  const profile = buildBusinessProfileBatch(
+    { id: 'biz_soham' } as never,
+    { id: 'biz_soham', name: 'Soham' },
+  );
+  assert.deepEqual(profile.map((operation) => [operation.collection, operation.id]), [
+    ['businesses', 'biz_soham'],
+    ['publicInfo', 'profile'],
+  ]);
 });
