@@ -976,7 +976,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               setHasFirestoreError(`No se pudo actualizar la vista segura para profesionales. La agenda administrativa sigue disponible. Detalle técnico: ${detail}`);
             }
           }
-          }
           await recoverLocalRecords();
           if (isCancelled) return;
           try {
