@@ -397,8 +397,7 @@ interface AppContextType {
   hasFirestoreError: string | null;
   recurringSeriesWarning: string | null;
   unreadRemindersCount: number;
-  upcomingTodayAppointments: Appointment[];
-  // Actions
+  upcomingTodayAppointments: Appointment[];  // Actions
   loginWithGoogle: () => Promise<void>;
   logoutUser: () => Promise<void>;
   enableDemoMode: () => void;
@@ -667,6 +666,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       recoveryAttempted = true;
       if (!user.email || !ADMIN_EMAILS.includes(user.email.toLowerCase())) return;
 
+      // Local recovery is a one-time migration per browser and business. Rechecking every
+      // collection on every login would reread the complete cloud dataset unnecessarily.
+      const recoveryMarkerKey = `tu_agenda_cloud_recovery_v1_${currentBusinessId}`;
+      try {
+        if (localStorage.getItem(recoveryMarkerKey) === 'done') return;
+      } catch {
+        // If browser storage is unavailable, preserve the original safe recovery behavior.
+      }
+
       try {
         const candidates: Partial<LocalStoredState>[] = [];
         const parseCandidate = (raw: string | null) => {
@@ -754,6 +762,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             await batch.commit();
           }
         }
+        // Mark completion only after every collection has been checked/imported successfully.
+        try {
+          localStorage.setItem(recoveryMarkerKey, 'done');
+        } catch {
+          // Storage restrictions may cause a future retry; this does not affect cloud data.
+        }
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         setHasFirestoreError(`No se pudo completar la recuperación local. No cierres esta sesión ni borres los datos del navegador. Detalle: ${detail}`);
@@ -798,7 +812,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const missingOccurrences: Appointment[] = [];
         const skippedDates: string[] = [];
         const checkedAppointments = [...existingAppointments];
-
         while (true) {
           const nextDate = addDaysToDateString(cursor, 7);
           if (nextDate > horizon) break;
@@ -1197,8 +1210,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             rawAppointments.forEach((a) => {
               batch.set(
                 doc(db, `businesses/${currentBusinessId}/appointments`, a.id),
-                JSON.parse(JSON.stringify({ ...a, businessId: currentBusinessId }))
-              );
+                JSON.parse(JSON.stringify({ ...a, businessId: currentBusinessId }))              );
               opCount++;
             });
 
@@ -1598,7 +1610,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!avail.available) {
           throw new Error(avail.message || 'El profesional no está disponible en ese día u horario.');
         }
-
         if (apt.resourceId) {
           const slotStart = timeToMinutes(apt.time);
           const slotEnd = slotStart + duration;
@@ -1998,7 +2009,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [currentBusinessId, user]
   );
-
   const updateService = useCallback(
     async (srv: Service) => {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
@@ -2397,8 +2407,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   // Reset base business settings without re-injecting sample records
-  const resetToSampleData = useCallback(async () => {
-      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
+  const resetToSampleData = useCallback(async () => {      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
     requireCloudSession(user, currentBusinessId);
     const cleanBiz = getDefaultBusiness(user.uid, 'Tu Agenda Lista');
     cleanBiz.id = currentBusinessId;
