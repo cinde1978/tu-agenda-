@@ -141,101 +141,6 @@ function toPublicBusinessInfo(business: Business): Business {
   return removeUndefined(publicInfo) as Business;
 }
 
-const projectionSyncQueues = new Map<string, Promise<void>>();
-
-function projectProfessionalClient(id: string, businessId: string, raw: Record<string, any>) {
-  return {
-    id, businessId,
-    name: String(raw.name || ''),
-    notes: String(raw.notes || ''),
-    totalVisits: Number(raw.totalVisits || 0),
-    createdAt: String(raw.createdAt || ''),
-    updatedAt: String(raw.updatedAt || ''),
-  };
-}
-
-function projectProfessionalAppointment(id: string, businessId: string, raw: Record<string, any>) {
-  return {
-    id, businessId,
-    clientId: String(raw.clientId || ''),
-    clientName: String(raw.clientName || ''),
-    staffId: String(raw.staffId || ''),
-    staffName: String(raw.staffName || ''),
-    serviceId: String(raw.serviceId || ''),
-    serviceName: String(raw.serviceName || ''),
-    branchId: raw.branchId === 'sucursal_2' ? 'sucursal_2' : 'sucursal_1',
-    date: String(raw.date || ''),
-    time: String(raw.time || ''),
-    durationMinutes: Number(raw.durationMinutes || 30),
-    color: String(raw.color || ''),
-    status: raw.status || 'pendiente',
-    notes: String(raw.notes || ''),
-    createdAt: String(raw.createdAt || ''),
-    updatedAt: String(raw.updatedAt || ''),
-    ...(raw.recurrenceSeriesId ? { recurrenceSeriesId: String(raw.recurrenceSeriesId) } : {}),
-    ...(raw.recurrenceType === 'weekly' ? { recurrenceType: 'weekly' as const } : {}),
-  };
-}
-
-function projectProfessionalStaff(id: string, businessId: string, raw: Record<string, any>) {
-  return {
-    id, businessId,
-    name: String(raw.name || ''),
-    role: String(raw.role || ''),
-    color: String(raw.color || ''),
-    branchId: raw.branchId || 'ambas',
-    workingDays: Array.isArray(raw.workingDays) ? raw.workingDays : [],
-    workingHoursStart: String(raw.workingHoursStart || ''),
-    workingHoursEnd: String(raw.workingHoursEnd || ''),
-    ...(Array.isArray(raw.daySchedules) ? { daySchedules: raw.daySchedules } : {}),
-    blockedDates: Array.isArray(raw.blockedDates) ? raw.blockedDates : [],
-    active: raw.active !== false,
-    createdAt: String(raw.createdAt || ''),
-  };
-}
-
-async function syncProfessionalProjection(
-  businessId: string,
-  sourceName: 'clients' | 'staff' | 'appointments',
-  targetName: 'professionalClients' | 'professionalStaff' | 'professionalAppointments',
-  projector: (id: string, businessId: string, raw: Record<string, any>) => Record<string, any>,
-) {
-  const key = `${businessId}/${targetName}`;
-  const previous = projectionSyncQueues.get(key) || Promise.resolve();
-  const next = previous.catch(() => undefined).then(async () => {
-    const source = await getDocs(collection(db, `businesses/${businessId}/${sourceName}`));
-    const target = await getDocs(collection(db, `businesses/${businessId}/${targetName}`));
-    const sourceIds = new Set(source.docs.map((item) => item.id));
-    const targetById = new Map(target.docs.map((item) => [item.id, item.data()]));
-    const operations: Array<{ id: string; data?: Record<string, any> }> = [];
-    source.docs.forEach((item) => {
-      const projected = projector(item.id, businessId, item.data());
-      const existing = targetById.get(item.id);
-      if (!existing || JSON.stringify(existing) !== JSON.stringify(projected)) {
-        operations.push({ id: item.id, data: projected });
-      }
-    });
-    target.docs.forEach((item) => {
-      if (!sourceIds.has(item.id)) operations.push({ id: item.id });
-    });
-    for (let offset = 0; offset < operations.length; offset += 400) {
-      const batch = writeBatch(db);
-      operations.slice(offset, offset + 400).forEach((operation) => {
-        const targetRef = doc(db, `businesses/${businessId}/${targetName}`, operation.id);
-        if (operation.data) batch.set(targetRef, operation.data);
-        else batch.delete(targetRef);
-      });
-      await batch.commit();
-    }
-  });
-  projectionSyncQueues.set(key, next);
-  try {
-    await next;
-  } finally {
-    if (projectionSyncQueues.get(key) === next) projectionSyncQueues.delete(key);
-  }
-}
-
 function sanitizeBusinessConfig(biz: Business): Business {
   const sanitized: Business = { ...biz };
   if (!sanitized.developerName || sanitized.developerName === '[Tu Nombre]') {
@@ -621,6 +526,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let recoveryAttempted = false;
     let recurringSyncAttempted = false;
     let recurringSyncInterval: ReturnType<typeof setInterval> | null = null;
+    // Mirror only changed source documents into professional-safe collections.
+    const projectionQueues = new Map<string, Promise<void>>();
+    const projectionInitialSnapshots = new Set<string>();
+    let latestRemoteBiz: Business | null = null;
+    let projectionProfileReady = false;
+    let projectionPublishQueue: Promise<void> = Promise.resolve();
+    const publishProfessionalProfile = () => {
+      if (isProfessional || !latestRemoteBiz || projectionInitialSnapshots.size !== 3) return;
+      projectionPublishQueue = projectionPublishQueue.catch(() => undefined).then(async () => {
+        if (isCancelled || !latestRemoteBiz || projectionInitialSnapshots.size !== 3) return;
+        await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), toPublicBusinessInfo(latestRemoteBiz), { merge: true });
+        projectionProfileReady = true;
+      });
+      return projectionPublishQueue;
+    };
+    const syncProjectionChanges = (sourceName: 'clients' | 'staff' | 'appointments', targetName: 'professionalClients' | 'professionalStaff' | 'professionalAppointments', projector: (id: string, businessId: string, raw: Record<string, any>) => Record<string, any>, changes: any[]) => {
+      const previous = projectionQueues.get(targetName) || Promise.resolve();
+      const next = previous.catch(() => undefined).then(async () => {
+        for (let offset = 0; offset < changes.length; offset += 400) {
+          const batch = writeBatch(db);
+          changes.slice(offset, offset + 400).forEach((change: any) => {
+            const targetRef = doc(db, `businesses/${currentBusinessId}/${targetName}`, change.doc.id);
+            if (change.type === 'removed') batch.delete(targetRef);
+            else batch.set(targetRef, projector(change.doc.id, currentBusinessId, change.doc.data()));
+          });
+          await batch.commit();
+        }
+      });
+      projectionQueues.set(targetName, next);
+      return next.then(async () => { projectionInitialSnapshots.add(sourceName); await publishProfessionalProfile(); })
+        .finally(() => { if (projectionQueues.get(targetName) === next) projectionQueues.delete(targetName); });
+    };
+
 
     // Recover browser-local records only for the two authorized Soham accounts.
     // Each cloud collection is checked first and is imported only when completely empty.
@@ -860,7 +798,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             const list: Client[] = [];
             snapshot.forEach((d) => list.push(d.data() as Client));
             setClients(list);
-            if (!isProfessional) void syncProfessionalProjection(currentBusinessId, 'clients', 'professionalClients', projectProfessionalClient).catch((error) => console.error('Could not sync professional client projection', error));
+            if (!isProfessional) void syncProjectionChanges('clients', 'professionalClients', projectProfessionalClient, snapshot.docChanges()).catch((error) => { console.error('Could not sync professional client projection', error); setHasFirestoreError('No se pudieron sincronizar las fichas profesionales.'); });
           },
           (error) => {
             reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/${clientsCollectionName}`);
@@ -898,7 +836,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               list.push(normalizeStaffMember(raw));
             });
             setStaff(list);
-            if (!isProfessional) void syncProfessionalProjection(currentBusinessId, 'staff', 'professionalStaff', projectProfessionalStaff).catch((error) => console.error('Could not sync professional staff projection', error));
+            if (!isProfessional) void syncProjectionChanges('staff', 'professionalStaff', projectProfessionalStaff, snapshot.docChanges()).catch((error) => { console.error('Could not sync professional staff projection', error); setHasFirestoreError('No se pudieron sincronizar los profesionales.'); });
           },
           (error) => {
             reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/${staffCollectionName}`);
@@ -931,7 +869,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             snapshot.forEach((d) => list.push(d.data() as Appointment));
             setAppointments(list);
             setIsLoadingData(false);
-            if (!isProfessional) void syncProfessionalProjection(currentBusinessId, 'appointments', 'professionalAppointments', projectProfessionalAppointment).catch((error) => console.error('Could not sync professional appointment projection', error));
+            if (!isProfessional) void syncProjectionChanges('appointments', 'professionalAppointments', projectProfessionalAppointment, snapshot.docChanges()).catch((error) => { console.error('Could not sync professional appointment projection', error); setHasFirestoreError('No se pudieron sincronizar los turnos profesionales.'); });
           },
           (error) => {
             reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/${appointmentsCollectionName}`);
@@ -1029,19 +967,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (isProfessional) {
             return;
           }
-          try {
-            await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), { professionalProjectionReady: false }, { merge: true });
-            await Promise.all([
-              syncProfessionalProjection(currentBusinessId, 'clients', 'professionalClients', projectProfessionalClient),
-              syncProfessionalProjection(currentBusinessId, 'staff', 'professionalStaff', projectProfessionalStaff),
-              syncProfessionalProjection(currentBusinessId, 'appointments', 'professionalAppointments', projectProfessionalAppointment),
-            ]);
-            if (isCancelled) return;
-            await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), toPublicBusinessInfo(remoteBiz), { merge: true });
-          } catch (error) {
-            console.error('Could not prepare safe professional projections', error);
-            const detail = error instanceof Error ? error.message : String(error);
-            setHasFirestoreError(`No se pudo preparar la vista segura para profesionales. La agenda administrativa sigue disponible; no habilites todavía la cuenta profesional. Detalle técnico: ${detail}`);
+          latestRemoteBiz = remoteBiz;
+          if (projectionProfileReady) {
+            try { await publishProfessionalProfile(); }
+            catch (error) {
+              console.error('Could not update safe professional profile', error);
+              const detail = error instanceof Error ? error.message : String(error);
+              setHasFirestoreError(`No se pudo actualizar la vista segura para profesionales. La agenda administrativa sigue disponible. Detalle técnico: ${detail}`);
+            }
+          }
           }
           await recoverLocalRecords();
           if (isCancelled) return;
