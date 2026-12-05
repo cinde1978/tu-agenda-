@@ -1666,12 +1666,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       const today = getTodayDateString();
       const effectiveFromDate = fromDate < today ? today : fromDate;
-      const appointmentsSnapshot = await getDocs(collection(db, `businesses/${currentBusinessId}/appointments`));
+      const appointmentsSnapshot = await getDocs(query(
+        collection(db, `businesses/${currentBusinessId}/appointments`),
+        where('recurrenceSeriesId', '==', seriesId),
+        where('date', '>=', effectiveFromDate)
+      ));
       const futureOccurrences = appointmentsSnapshot.docs.map((record) => record.data() as Appointment).filter(
         (appointment) =>
-          appointment.recurrenceSeriesId === seriesId
-          && appointment.date >= effectiveFromDate
-          && appointment.status !== 'cancelado'
+          appointment.status !== 'cancelado'
           && appointment.status !== 'completado'
       );
       try {
