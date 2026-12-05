@@ -583,8 +583,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let latestRemoteBiz: Business | null = null;
     let projectionProfileReady = false;
     let projectionPublishQueue: Promise<void> = Promise.resolve();
-    const publishProfessionalProfile = () => {
-      if (isProfessional || !latestRemoteBiz || projectionInitialSnapshots.size !== 3) return;
+    const publishProfessionalProfile = (force = false) => {
+      if (isProfessional || !latestRemoteBiz || projectionInitialSnapshots.size !== 3 || (projectionProfileReady && !force)) return;
       projectionPublishQueue = projectionPublishQueue.catch(() => undefined).then(async () => {
         if (isCancelled || !latestRemoteBiz || projectionInitialSnapshots.size !== 3) return;
         await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), toPublicBusinessInfo(latestRemoteBiz), { merge: true });
@@ -1020,7 +1020,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
           latestRemoteBiz = remoteBiz;
           if (projectionProfileReady) {
-            try { await publishProfessionalProfile(); }
+            try { await publishProfessionalProfile(true); }
             catch (error) {
               console.error('Could not update safe professional profile', error);
               const detail = error instanceof Error ? error.message : String(error);
