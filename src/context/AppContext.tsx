@@ -141,6 +141,57 @@ function toPublicBusinessInfo(business: Business): Business {
   return removeUndefined(publicInfo) as Business;
 }
 
+function projectProfessionalClient(id: string, businessId: string, raw: Record<string, any>) {
+  return {
+    id, businessId,
+    name: String(raw.name || ''),
+    notes: String(raw.notes || ''),
+    totalVisits: Number(raw.totalVisits || 0),
+    createdAt: String(raw.createdAt || ''),
+    updatedAt: String(raw.updatedAt || ''),
+  };
+}
+
+function projectProfessionalAppointment(id: string, businessId: string, raw: Record<string, any>) {
+  return {
+    id, businessId,
+    clientId: String(raw.clientId || ''),
+    clientName: String(raw.clientName || ''),
+    staffId: String(raw.staffId || ''),
+    staffName: String(raw.staffName || ''),
+    serviceId: String(raw.serviceId || ''),
+    serviceName: String(raw.serviceName || ''),
+    branchId: raw.branchId === 'sucursal_2' ? 'sucursal_2' : 'sucursal_1',
+    date: String(raw.date || ''),
+    time: String(raw.time || ''),
+    durationMinutes: Number(raw.durationMinutes || 30),
+    color: String(raw.color || ''),
+    status: raw.status || 'pendiente',
+    notes: String(raw.notes || ''),
+    createdAt: String(raw.createdAt || ''),
+    updatedAt: String(raw.updatedAt || ''),
+    ...(raw.recurrenceSeriesId ? { recurrenceSeriesId: String(raw.recurrenceSeriesId) } : {}),
+    ...(raw.recurrenceType === 'weekly' ? { recurrenceType: 'weekly' as const } : {}),
+  };
+}
+
+function projectProfessionalStaff(id: string, businessId: string, raw: Record<string, any>) {
+  return {
+    id, businessId,
+    name: String(raw.name || ''),
+    role: String(raw.role || ''),
+    color: String(raw.color || ''),
+    branchId: raw.branchId || 'ambas',
+    workingDays: Array.isArray(raw.workingDays) ? raw.workingDays : [],
+    workingHoursStart: String(raw.workingHoursStart || ''),
+    workingHoursEnd: String(raw.workingHoursEnd || ''),
+    ...(Array.isArray(raw.daySchedules) ? { daySchedules: raw.daySchedules } : {}),
+    blockedDates: Array.isArray(raw.blockedDates) ? raw.blockedDates : [],
+    active: raw.active !== false,
+    createdAt: String(raw.createdAt || ''),
+  };
+}
+
 function sanitizeBusinessConfig(biz: Business): Business {
   const sanitized: Business = { ...biz };
   if (!sanitized.developerName || sanitized.developerName === '[Tu Nombre]') {
