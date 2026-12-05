@@ -2,12 +2,15 @@ import React, { createContext, useContext, useEffect, useState, useMemo, useCall
 import { User, onAuthStateChanged } from 'firebase/auth';
 import {
   collection,
+  query,
+  where,
   doc,
   setDoc,
   updateDoc,
   deleteDoc,
   onSnapshot,
   getDocs,
+  getDocsFromServer,
   getDocFromServer,
   writeBatch
 } from 'firebase/firestore';
@@ -236,6 +239,39 @@ async function syncProfessionalProjection(
   }
 }
 
+
+type ProfessionalProjectionChange = {
+  type: 'added' | 'modified' | 'removed';
+  doc: { id: string; data: () => Record<string, any> };
+};
+
+async function syncProfessionalProjectionChanges(
+  businessId: string,
+  targetName: 'professionalClients' | 'professionalStaff' | 'professionalAppointments',
+  changes: ProfessionalProjectionChange[],
+  projector: (id: string, businessId: string, raw: Record<string, any>) => Record<string, any>,
+) {
+  const key = `${businessId}/${targetName}`;
+  const previous = projectionSyncQueues.get(key) || Promise.resolve();
+  const next = previous.catch(() => undefined).then(async () => {
+    for (let offset = 0; offset < changes.length; offset += 400) {
+      const batch = writeBatch(db);
+      changes.slice(offset, offset + 400).forEach((change) => {
+        const targetRef = doc(db, `businesses/${businessId}/${targetName}`, change.doc.id);
+        if (change.type === 'removed') batch.delete(targetRef);
+        else batch.set(targetRef, projector(change.doc.id, businessId, change.doc.data()));
+      });
+      await batch.commit();
+    }
+  });
+  projectionSyncQueues.set(key, next);
+  try {
+    await next;
+  } finally {
+    if (projectionSyncQueues.get(key) === next) projectionSyncQueues.delete(key);
+  }
+}
+
 function sanitizeBusinessConfig(biz: Business): Business {
   const sanitized: Business = { ...biz };
   if (!sanitized.developerName || sanitized.developerName === '[Tu Nombre]') {
@@ -361,8 +397,7 @@ interface AppContextType {
   hasFirestoreError: string | null;
   recurringSeriesWarning: string | null;
   unreadRemindersCount: number;
-  upcomingTodayAppointments: Appointment[];
-  // Actions
+  upcomingTodayAppointments: Appointment[];  // Actions
   loginWithGoogle: () => Promise<void>;
   logoutUser: () => Promise<void>;
   enableDemoMode: () => void;
@@ -394,6 +429,7 @@ interface AppContextType {
   deleteResource: (id: string) => Promise<void>;
   resetToSampleData: () => Promise<void>;
   exportAppointmentsToCSV: (dateFilter?: string, branchFilter?: StaffBranchScope) => void;
+  exportCompleteBackup: () => Promise<Record<string, unknown>>;
   exportBusinessConfiguration: () => BusinessConfigExport;
   importBusinessConfiguration: (imported: BusinessConfigExport) => Promise<{ servicesCount: number; staffCount: number }>;
 }
@@ -620,6 +656,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let isCancelled = false;
     let recoveryAttempted = false;
     let recurringSyncAttempted = false;
+    let projectionPreparationAttempted = false;
     let recurringSyncInterval: ReturnType<typeof setInterval> | null = null;
 
     // Recover browser-local records only for the two authorized Soham accounts.
@@ -628,6 +665,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (recoveryAttempted || isCancelled || isProfessional) return;
       recoveryAttempted = true;
       if (!user.email || !ADMIN_EMAILS.includes(user.email.toLowerCase())) return;
+
+      // Local recovery is a one-time migration per browser and business. Rechecking every
+      // collection on every login would reread the complete cloud dataset unnecessarily.
+      const recoveryMarkerKey = `tu_agenda_cloud_recovery_v1_${currentBusinessId}`;
+      try {
+        if (localStorage.getItem(recoveryMarkerKey) === 'done') return;
+      } catch {
+        // If browser storage is unavailable, preserve the original safe recovery behavior.
+      }
 
       try {
         const candidates: Partial<LocalStoredState>[] = [];
@@ -716,6 +762,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             await batch.commit();
           }
         }
+        // Mark completion only after every collection has been checked/imported successfully.
+        try {
+          localStorage.setItem(recoveryMarkerKey, 'done');
+        } catch {
+          // Storage restrictions may cause a future retry; this does not affect cloud data.
+        }
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         setHasFirestoreError(`No se pudo completar la recuperación local. No cierres esta sesión ni borres los datos del navegador. Detalle: ${detail}`);
@@ -734,14 +786,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return series.active && Boolean(series.generatedThrough) && series.generatedThrough < horizon;
       });
       if (pendingSeriesDocs.length === 0) return;
+      // Only future appointments can conflict with occurrences being generated.
+      // Excluding historical appointments avoids rereading the entire appointment history.
+      const today = getTodayDateString();
       const [appointmentsSnapshot, staffSnapshot] = await Promise.all([
-        getDocs(collection(db, `businesses/${currentBusinessId}/appointments`)),
+        getDocs(query(
+          collection(db, `businesses/${currentBusinessId}/appointments`),
+          where('date', '>=', today),
+          where('date', '<=', horizon)
+        )),
         getDocs(collection(db, `businesses/${currentBusinessId}/staff`)),
       ]);
       const existingAppointments = appointmentsSnapshot.docs.map((record) => record.data() as Appointment);
       const existingIds = new Set(appointmentsSnapshot.docs.map((record) => record.id));
       const availableStaff = staffSnapshot.docs.map((record) => normalizeStaffMember(record.data() as StaffMember));
-      const today = getTodayDateString();
       const seriesWarnings: string[] = [];
 
       for (const seriesDoc of pendingSeriesDocs) {
@@ -754,7 +812,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const missingOccurrences: Appointment[] = [];
         const skippedDates: string[] = [];
         const checkedAppointments = [...existingAppointments];
-
         while (true) {
           const nextDate = addDaysToDateString(cursor, 7);
           if (nextDate > horizon) break;
@@ -851,6 +908,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       };
 
+      let clientsProjectionInitialSnapshot = true;
+      let staffProjectionInitialSnapshot = true;
+      let appointmentsProjectionInitialSnapshot = true;
       const clientsCollectionName = isProfessional ? 'professionalClients' : 'clients';
       const clientsRef = collection(db, `businesses/${currentBusinessId}/${clientsCollectionName}`);
       subcollectionUnsubs.push(
@@ -860,7 +920,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             const list: Client[] = [];
             snapshot.forEach((d) => list.push(d.data() as Client));
             setClients(list);
-            if (!isProfessional) void syncProfessionalProjection(currentBusinessId, 'clients', 'professionalClients', projectProfessionalClient).catch((error) => console.error('Could not sync professional client projection', error));
+            if (!isProfessional) {
+              if (clientsProjectionInitialSnapshot) clientsProjectionInitialSnapshot = false;
+              else {
+                const changes = snapshot.docChanges();
+                if (changes.length > 0) {
+                  void syncProfessionalProjectionChanges(
+                    currentBusinessId, 'professionalClients', changes, projectProfessionalClient
+                  ).catch((error) => console.error('Could not update professional client projection', error));
+                }
+              }
+            }
           },
           (error) => {
             reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/${clientsCollectionName}`);
@@ -898,7 +968,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               list.push(normalizeStaffMember(raw));
             });
             setStaff(list);
-            if (!isProfessional) void syncProfessionalProjection(currentBusinessId, 'staff', 'professionalStaff', projectProfessionalStaff).catch((error) => console.error('Could not sync professional staff projection', error));
+            if (!isProfessional) {
+              if (staffProjectionInitialSnapshot) staffProjectionInitialSnapshot = false;
+              else {
+                const changes = snapshot.docChanges();
+                if (changes.length > 0) {
+                  void syncProfessionalProjectionChanges(
+                    currentBusinessId, 'professionalStaff', changes, projectProfessionalStaff
+                  ).catch((error) => console.error('Could not update professional staff projection', error));
+                }
+              }
+            }
           },
           (error) => {
             reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/${staffCollectionName}`);
@@ -931,7 +1011,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             snapshot.forEach((d) => list.push(d.data() as Appointment));
             setAppointments(list);
             setIsLoadingData(false);
-            if (!isProfessional) void syncProfessionalProjection(currentBusinessId, 'appointments', 'professionalAppointments', projectProfessionalAppointment).catch((error) => console.error('Could not sync professional appointment projection', error));
+            if (!isProfessional) {
+              if (appointmentsProjectionInitialSnapshot) appointmentsProjectionInitialSnapshot = false;
+              else {
+                const changes = snapshot.docChanges();
+                if (changes.length > 0) {
+                  void syncProfessionalProjectionChanges(
+                    currentBusinessId, 'professionalAppointments', changes, projectProfessionalAppointment
+                  ).catch((error) => console.error('Could not update professional appointment projection', error));
+                }
+              }
+            }
           },
           (error) => {
             reportListenerError(error, OperationType.LIST, `businesses/${currentBusinessId}/${appointmentsCollectionName}`);
@@ -1029,19 +1119,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (isProfessional) {
             return;
           }
+          if (!projectionPreparationAttempted) {
+          projectionPreparationAttempted = true;
           try {
-            await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), { professionalProjectionReady: false }, { merge: true });
-            await Promise.all([
-              syncProfessionalProjection(currentBusinessId, 'clients', 'professionalClients', projectProfessionalClient),
-              syncProfessionalProjection(currentBusinessId, 'staff', 'professionalStaff', projectProfessionalStaff),
-              syncProfessionalProjection(currentBusinessId, 'appointments', 'professionalAppointments', projectProfessionalAppointment),
-            ]);
+            const publicInfoRef = doc(db, `businesses/${currentBusinessId}/publicInfo/profile`);
+            const publicInfoSnapshot = await getDocFromServer(publicInfoRef);
+            if (publicInfoSnapshot.data()?.professionalProjectionReady !== true) {
+              await setDoc(publicInfoRef, { professionalProjectionReady: false }, { merge: true });
+              await Promise.all([
+                syncProfessionalProjection(currentBusinessId, 'clients', 'professionalClients', projectProfessionalClient),
+                syncProfessionalProjection(currentBusinessId, 'staff', 'professionalStaff', projectProfessionalStaff),
+                syncProfessionalProjection(currentBusinessId, 'appointments', 'professionalAppointments', projectProfessionalAppointment),
+              ]);
+            }
             if (isCancelled) return;
-            await setDoc(doc(db, `businesses/${currentBusinessId}/publicInfo/profile`), toPublicBusinessInfo(remoteBiz), { merge: true });
+            await setDoc(publicInfoRef, toPublicBusinessInfo(remoteBiz), { merge: true });
           } catch (error) {
             console.error('Could not prepare safe professional projections', error);
             const detail = error instanceof Error ? error.message : String(error);
             setHasFirestoreError(`No se pudo preparar la vista segura para profesionales. La agenda administrativa sigue disponible; no habilites todavía la cuenta profesional. Detalle técnico: ${detail}`);
+          }
           }
           await recoverLocalRecords();
           if (isCancelled) return;
@@ -1113,8 +1210,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             rawAppointments.forEach((a) => {
               batch.set(
                 doc(db, `businesses/${currentBusinessId}/appointments`, a.id),
-                JSON.parse(JSON.stringify({ ...a, businessId: currentBusinessId }))
-              );
+                JSON.parse(JSON.stringify({ ...a, businessId: currentBusinessId }))              );
               opCount++;
             });
 
@@ -1514,7 +1610,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!avail.available) {
           throw new Error(avail.message || 'El profesional no está disponible en ese día u horario.');
         }
-
         if (apt.resourceId) {
           const slotStart = timeToMinutes(apt.time);
           const slotEnd = slotStart + duration;
@@ -1582,11 +1677,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       const today = getTodayDateString();
       const effectiveFromDate = fromDate < today ? today : fromDate;
-      const appointmentsSnapshot = await getDocs(collection(db, `businesses/${currentBusinessId}/appointments`));
+      const appointmentsSnapshot = await getDocs(query(
+        collection(db, `businesses/${currentBusinessId}/appointments`),
+        where('recurrenceSeriesId', '==', seriesId)
+      ));
       const futureOccurrences = appointmentsSnapshot.docs.map((record) => record.data() as Appointment).filter(
         (appointment) =>
-          appointment.recurrenceSeriesId === seriesId
-          && appointment.date >= effectiveFromDate
+          appointment.date >= effectiveFromDate
           && appointment.status !== 'cancelado'
           && appointment.status !== 'completado'
       );
@@ -1912,7 +2009,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [currentBusinessId, user]
   );
-
   const updateService = useCallback(
     async (srv: Service) => {
       if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
@@ -2311,8 +2407,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   // Reset base business settings without re-injecting sample records
-  const resetToSampleData = useCallback(async () => {
-      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
+  const resetToSampleData = useCallback(async () => {      if (isProfessional) throw new Error('La cuenta de profesionales solo puede registrar tratamientos.');
     requireCloudSession(user, currentBusinessId);
     const cleanBiz = getDefaultBusiness(user.uid, 'Tu Agenda Lista');
     cleanBiz.id = currentBusinessId;
@@ -2394,6 +2489,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [rawAppointments, selectedBranch]
   );
+
+  // Create a complete, server-fresh backup of the business collections.
+  const exportCompleteBackup = useCallback(async (): Promise<Record<string, unknown>> => {
+    if (!user || !isAdmin || isProfessional) {
+      throw new Error('Solo la cuenta administradora puede generar el respaldo completo.');
+    }
+    if (hasFirestoreError) {
+      throw new Error('La agenda informa un problema de sincronización. No se generó el respaldo para evitar una copia incompleta.');
+    }
+    const collectionNames = [
+      'clients', 'services', 'staff', 'appointments', 'appointmentSeries',
+      'cashMovements', 'giftCards', 'resources', 'treatmentRecords',
+    ] as const;
+    const businessRef = doc(db, 'businesses', currentBusinessId);
+    const publicProfileRef = doc(db, `businesses/${currentBusinessId}/publicInfo/profile`);
+    const [businessSnapshot, publicProfileSnapshot, ...snapshots] = await Promise.all([
+      getDocFromServer(businessRef),
+      getDocFromServer(publicProfileRef),
+      ...collectionNames.map((name) => getDocsFromServer(collection(db, `businesses/${currentBusinessId}/${name}`))),
+    ]);
+    if (!businessSnapshot.exists()) throw new Error('No se encontró el registro principal del negocio en el servidor.');
+    // Payment credentials must never be copied into a downloadable backup.
+    // The owner can re-enter the Mercado Pago access token after a future restore.
+    const businessData = businessSnapshot.data() || {};
+    const { mercadoPagoAccessToken: _excludedMercadoPagoAccessToken, ...safeBusinessData } = businessData;
+    const collections: Record<string, unknown[]> = {};
+    collectionNames.forEach((name, index) => {
+      collections[name] = snapshots[index].docs.map((record) => ({ ...record.data(), id: record.id }));
+    });
+    const counts = Object.fromEntries(collectionNames.map((name) => [name, collections[name].length]));
+    return {
+      schema: 'TuAgendaLista_FullBackup',
+      version: 1,
+      generatedAt: new Date().toISOString(),
+      source: 'Firestore server read',
+      businessId: currentBusinessId,
+      userEmail: user.email || '',
+      business: { ...safeBusinessData, id: businessSnapshot.id },
+      publicInfoProfile: publicProfileSnapshot.exists()
+        ? { ...publicProfileSnapshot.data(), id: publicProfileSnapshot.id }
+        : null,
+      collections,
+      counts,
+      security: { paymentAccessTokenIncluded: false, note: 'Por seguridad, el token de acceso de Mercado Pago no se incluye; debe configurarse nuevamente si se restaura el negocio.' },
+      note: 'Incluye las colecciones originales del negocio. Las vistas professional* se regeneran desde clients, staff y appointments; no son datos maestros. La restauración todavía requiere una herramienta específica y una prueba controlada.',
+    };
+  }, [user, isAdmin, isProfessional, hasFirestoreError, currentBusinessId]);
 
   // Export full business configuration (White-Label multi-client JSON)
   const exportBusinessConfiguration = useCallback((): BusinessConfigExport => {
@@ -2612,6 +2754,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     deleteResource,
     resetToSampleData,
     exportAppointmentsToCSV,
+    exportCompleteBackup,
     exportBusinessConfiguration,
     importBusinessConfiguration,
   };
