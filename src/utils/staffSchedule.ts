@@ -720,7 +720,7 @@ export type SlotAvailabilityStatus =
  * they no longer work on that weekday, while they do work in the other branch.
  * The appointment itself is preserved; it simply must not block the new roster.
  */
-function isLegacyAppointmentInInactiveBranch(
+export function isLegacyAppointmentInInactiveBranch(
   member: StaffMember,
   appointment: Appointment,
   dayOfWeek: number
