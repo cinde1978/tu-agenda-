@@ -691,6 +691,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const target = collection(db, `businesses/${currentBusinessId}/${entry.name}`);
           const existing = await getDocs(target);
           const existingIds = new Set(existing.docs.map((record) => record.id));
+          // A local snapshot can be older than Firestore. Once the cloud
+          // appointments collection has been initialized, never backfill
+          // missing appointment IDs from local storage: they may have been
+          // intentionally deleted in the cloud and would otherwise reappear.
+          // Initial migration is still supported when the cloud collection is empty.
+          if (entry.name === 'appointments' && existing.docs.length > 0) continue;
           const missing = entry.values.filter((value) => {
             const item = value as { id?: unknown };
             return typeof item.id === 'string' && !existingIds.has(item.id);
