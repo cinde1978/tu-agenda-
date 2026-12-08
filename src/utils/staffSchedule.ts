@@ -1233,6 +1233,12 @@ export function findScheduleConflicts(
   };
 
   for (const apt of staffAppointments) {
+    // Existing appointments left in a branch where this professional no longer
+    // works must remain intact, but must not prevent saving the new branch roster.
+    if (isLegacyAppointmentInInactiveBranch(tempMember, apt, parseDateDayOfWeek(apt.date))) {
+      continue;
+    }
+
     const aptBranch: BranchId = apt.branchId || 'sucursal_1';
     const check = checkStaffAvailability(
       tempMember,
