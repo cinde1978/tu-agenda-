@@ -937,6 +937,17 @@ export function checkStaffAvailability(
       if (apt.staffId !== member.id) return false;
       if (apt.status === 'cancelado') return false;
 
+      // Ignore legacy assignments in a branch where this professional is no longer
+      // scheduled, but only when they have an active shift in the other branch.
+      // This lets the secretary reassign old appointments one by one without
+      // disabling genuine cross-branch overlap protection.
+      const appointmentBranch: BranchId = apt.branchId || 'sucursal_1';
+      const otherBranch: BranchId = appointmentBranch === 'sucursal_1' ? 'sucursal_2' : 'sucursal_1';
+      const appointmentSchedule = getStaffDaySchedule(member, dayOfWeek);
+      const appointmentBranchShift = getStaffEffectiveShift(appointmentSchedule, appointmentBranch);
+      const otherBranchShift = getStaffEffectiveShift(appointmentSchedule, otherBranch);
+      if (!appointmentBranchShift.active && otherBranchShift.active) return false;
+
       const aptStart = timeToMinutes(apt.time);
       const aptEnd = aptStart + (apt.durationMinutes || 30);
       return Math.max(slotStartMin, aptStart) < Math.min(slotEndMin, aptEnd);
