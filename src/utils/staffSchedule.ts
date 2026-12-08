@@ -725,7 +725,13 @@ function isLegacyAppointmentInInactiveBranch(
   appointment: Appointment,
   dayOfWeek: number
 ): boolean {
-  const appointmentBranch: BranchId = appointment.branchId || 'sucursal_1';
+  // If the historical record has no branch, its origin is unknown.
+  // Keep it as a conflict rather than guessing Montevideo and possibly
+  // releasing a real Rioja appointment from availability checks.
+  if (appointment.branchId !== 'sucursal_1' && appointment.branchId !== 'sucursal_2') {
+    return false;
+  }
+  const appointmentBranch: BranchId = appointment.branchId;
   const otherBranch: BranchId =
     appointmentBranch === 'sucursal_1' ? 'sucursal_2' : 'sucursal_1';
   const schedule = getStaffDaySchedule(member, dayOfWeek);
