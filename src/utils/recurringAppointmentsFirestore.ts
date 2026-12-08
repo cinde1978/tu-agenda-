@@ -1,4 +1,4 @@
-import { collection, doc, getDocs, runTransaction, writeBatch, type Firestore } from 'firebase/firestore';
+import { collection, doc, getDocs, query, where, runTransaction, writeBatch, type Firestore } from 'firebase/firestore';
 import type { Appointment, AppointmentSeries } from '../types';
 
 export async function deleteAppointmentSafely(db: Firestore, businessId: string, appointmentId: string, today: string): Promise<void> {
@@ -41,9 +41,13 @@ export async function cancelRecurringSeriesSafely(db: Firestore, businessId: str
     if (!seriesSnapshot.exists()) return;
     transaction.update(seriesRef, { active: false, updatedAt: today });
   });
-  const snapshot = await getDocs(collection(db, `businesses/${businessId}/appointments`));
+  const seriesAppointmentsQuery = query(
+    collection(db, `businesses/${businessId}/appointments`),
+    where('recurrenceSeriesId', '==', seriesId),
+  );
+  const snapshot = await getDocs(seriesAppointmentsQuery);
   const future = snapshot.docs.map((record) => record.data() as Appointment).filter((appointment) =>
-    appointment.recurrenceSeriesId === seriesId && appointment.date >= fromDate
+    appointment.date >= fromDate
     && appointment.status !== 'cancelado' && appointment.status !== 'completado');
   for (let offset = 0; offset < future.length; offset += 400) {
     const batch = writeBatch(db);
