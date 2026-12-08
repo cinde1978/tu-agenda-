@@ -715,6 +715,26 @@ export type SlotAvailabilityStatus =
   | 'blocked'
   | 'inactive';
 
+/**
+ * Identifies an appointment left under a professional in a branch where
+ * they no longer work on that weekday, while they do work in the other branch.
+ * The appointment itself is preserved; it simply must not block the new roster.
+ */
+function isLegacyAppointmentInInactiveBranch(
+  member: StaffMember,
+  appointment: Appointment,
+  dayOfWeek: number
+): boolean {
+  const appointmentBranch: BranchId = appointment.branchId || 'sucursal_1';
+  const otherBranch: BranchId =
+    appointmentBranch === 'sucursal_1' ? 'sucursal_2' : 'sucursal_1';
+  const schedule = getStaffDaySchedule(member, dayOfWeek);
+  return (
+    !getStaffEffectiveShift(schedule, appointmentBranch).active &&
+    getStaffEffectiveShift(schedule, otherBranch).active
+  );
+}
+
 export interface SlotAvailabilityResult {
   available: boolean;
   status: SlotAvailabilityStatus;
@@ -757,6 +777,7 @@ export function getSlotAvailabilityForStaff(
       if (apt.date !== dateStr || apt.staffId !== member.id || apt.status === 'cancelado') {
         return false;
       }
+      if (isLegacyAppointmentInInactiveBranch(member, apt, dayOfWeek)) return false;
       const aStart = timeToMinutes(apt.time);
       const aEnd = aStart + (apt.durationMinutes || 30);
       return Math.max(slotStartMin, aStart) < Math.min(slotEndMin, aEnd);
@@ -937,16 +958,9 @@ export function checkStaffAvailability(
       if (apt.staffId !== member.id) return false;
       if (apt.status === 'cancelado') return false;
 
-      // Ignore legacy assignments in a branch where this professional is no longer
-      // scheduled, but only when they have an active shift in the other branch.
-      // This lets the secretary reassign old appointments one by one without
-      // disabling genuine cross-branch overlap protection.
-      const appointmentBranch: BranchId = apt.branchId || 'sucursal_1';
-      const otherBranch: BranchId = appointmentBranch === 'sucursal_1' ? 'sucursal_2' : 'sucursal_1';
-      const appointmentSchedule = getStaffDaySchedule(member, dayOfWeek);
-      const appointmentBranchShift = getStaffEffectiveShift(appointmentSchedule, appointmentBranch);
-      const otherBranchShift = getStaffEffectiveShift(appointmentSchedule, otherBranch);
-      if (!appointmentBranchShift.active && otherBranchShift.active) return false;
+      // Preserve cross-branch conflict protection while allowing stale assignments
+      // to be moved out of a branch where this professional no longer works.
+      if (isLegacyAppointmentInInactiveBranch(member, apt, dayOfWeek)) return false;
 
       const aptStart = timeToMinutes(apt.time);
       const aptEnd = aptStart + (apt.durationMinutes || 30);
@@ -1100,6 +1114,7 @@ export function getStaffDaySlotsForBooking(
         if (apt.date !== dateStr || apt.staffId !== member.id || apt.status === 'cancelado') {
           return false;
         }
+        if (isLegacyAppointmentInInactiveBranch(member, apt, dayOfWeek)) return false;
         const aStart = timeToMinutes(apt.time);
         const aEnd = aStart + (apt.durationMinutes || 30);
         // Check if either the slot start itself is occupied OR [m, m + duration] collides with an appointment
