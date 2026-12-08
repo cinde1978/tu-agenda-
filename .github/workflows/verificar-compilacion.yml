@@ -6,6 +6,7 @@ on:
       - mejoras-secretaria-nov-2026
       - mejoras-soham-profesionales-recurrentes
       - integracion-soham-segura
+      - fix/no-regenerar-turnos-borrados
   pull_request:
     branches:
       - main
