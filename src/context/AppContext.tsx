@@ -9,7 +9,8 @@ import {
   onSnapshot,
   getDocs,
   getDocFromServer,
-  writeBatch
+  writeBatch,
+  runTransaction
 } from 'firebase/firestore';
 import {
   auth,
@@ -750,7 +751,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           cursor = nextDate;
           generatedThrough = nextDate;
           const occurrenceId = `apt_${series.id}_${nextDate.replace(/-/g, '')}`;
-          if (existingIds.has(occurrenceId)) continue;
+          const excludedDates = new Set(series.excludedDates || []);
+          if (excludedDates.has(nextDate) || existingIds.has(occurrenceId)) continue;
           if (!chosenStaff) {
             console.warn('Weekly appointment series skipped because its professional no longer exists:', series.id, nextDate);
             skippedDates.push(nextDate);
@@ -803,16 +805,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (generatedThrough !== series.generatedThrough) {
-          for (let offset = 0; offset < missingOccurrences.length; offset += 400) {
-            const batch = writeBatch(db);
-            missingOccurrences.slice(offset, offset + 400).forEach((occurrence) => {
-              batch.set(doc(db, `businesses/${currentBusinessId}/appointments`, occurrence.id), occurrence);
+          await runTransaction(db, async (transaction) => {
+            const currentSeriesRef = doc(db, `businesses/${currentBusinessId}/appointmentSeries`, series.id);
+            const currentSeriesSnapshot = await transaction.get(currentSeriesRef);
+            if (!currentSeriesSnapshot.exists()) return;
+            const currentSeries = currentSeriesSnapshot.data() as AppointmentSeries;
+            const excludedDates = new Set(currentSeries.excludedDates || []);
+            missingOccurrences.forEach((occurrence) => {
+              if (!excludedDates.has(occurrence.date)) {
+                transaction.set(
+                  doc(db, `businesses/${currentBusinessId}/appointments`, occurrence.id),
+                  occurrence
+                );
+              }
             });
-            await batch.commit();
-          }
-          await updateDoc(doc(db, `businesses/${currentBusinessId}/appointmentSeries`, series.id), {
-            generatedThrough,
-            updatedAt: today,
+            transaction.update(currentSeriesRef, {
+              generatedThrough,
+              updatedAt: today,
+            });
           });
           existingAppointments.push(...missingOccurrences);
           if (skippedDates.length > 0) {
@@ -1545,7 +1555,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       requireCloudSession(user, currentBusinessId);
       if (user && currentBusinessId) {
         try {
-          await deleteDoc(doc(db, `businesses/${currentBusinessId}/appointments`, id));
+          await runTransaction(db, async (transaction) => {
+            const appointmentRef = doc(db, `businesses/${currentBusinessId}/appointments`, id);
+            const appointmentSnapshot = await transaction.get(appointmentRef);
+            if (!appointmentSnapshot.exists()) return;
+
+            const appointment = appointmentSnapshot.data() as Appointment;
+            let seriesRef = null;
+            let seriesSnapshot = null;
+            if (appointment.recurrenceSeriesId && appointment.date) {
+              seriesRef = doc(db, `businesses/${currentBusinessId}/appointmentSeries`, appointment.recurrenceSeriesId);
+              seriesSnapshot = await transaction.get(seriesRef);
+            }
+
+            if (seriesRef && seriesSnapshot?.exists()) {
+              const series = seriesSnapshot.data() as AppointmentSeries;
+              const excludedDates = Array.from(new Set([
+                ...(series.excludedDates || []),
+                appointment.date,
+              ]));
+              transaction.update(seriesRef, {
+                excludedDates,
+                updatedAt: getTodayDateString(),
+              });
+            }
+            transaction.delete(appointmentRef);
+          });
         } catch (err) {
           handleFirestoreError(err, OperationType.DELETE, `businesses/${currentBusinessId}/appointments/${id}`);
           throw err;
