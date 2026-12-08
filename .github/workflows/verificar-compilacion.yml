@@ -28,6 +28,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Revisar TypeScript
         run: npm run lint
+      - name: Probar reasignacion de turnos con datos ficticios
+        run: npm run test:availability
       - name: Compilar aplicacion
         run: npm run build
       - name: Configurar Java para el emulador

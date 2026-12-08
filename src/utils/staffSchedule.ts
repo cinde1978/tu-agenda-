@@ -715,6 +715,32 @@ export type SlotAvailabilityStatus =
   | 'blocked'
   | 'inactive';
 
+/**
+ * Identifies an appointment left under a professional in a branch where
+ * they no longer work on that weekday, while they do work in the other branch.
+ * The appointment itself is preserved; it simply must not block the new roster.
+ */
+function isLegacyAppointmentInInactiveBranch(
+  member: StaffMember,
+  appointment: Appointment,
+  dayOfWeek: number
+): boolean {
+  // If the historical record has no branch, its origin is unknown.
+  // Keep it as a conflict rather than guessing Montevideo and possibly
+  // releasing a real Rioja appointment from availability checks.
+  if (appointment.branchId !== 'sucursal_1' && appointment.branchId !== 'sucursal_2') {
+    return false;
+  }
+  const appointmentBranch: BranchId = appointment.branchId;
+  const otherBranch: BranchId =
+    appointmentBranch === 'sucursal_1' ? 'sucursal_2' : 'sucursal_1';
+  const schedule = getStaffDaySchedule(member, dayOfWeek);
+  return (
+    !getStaffEffectiveShift(schedule, appointmentBranch).active &&
+    getStaffEffectiveShift(schedule, otherBranch).active
+  );
+}
+
 export interface SlotAvailabilityResult {
   available: boolean;
   status: SlotAvailabilityStatus;
@@ -757,6 +783,7 @@ export function getSlotAvailabilityForStaff(
       if (apt.date !== dateStr || apt.staffId !== member.id || apt.status === 'cancelado') {
         return false;
       }
+      if (isLegacyAppointmentInInactiveBranch(member, apt, dayOfWeek)) return false;
       const aStart = timeToMinutes(apt.time);
       const aEnd = aStart + (apt.durationMinutes || 30);
       return Math.max(slotStartMin, aStart) < Math.min(slotEndMin, aEnd);
@@ -937,6 +964,10 @@ export function checkStaffAvailability(
       if (apt.staffId !== member.id) return false;
       if (apt.status === 'cancelado') return false;
 
+      // Preserve cross-branch conflict protection while allowing stale assignments
+      // to be moved out of a branch where this professional no longer works.
+      if (isLegacyAppointmentInInactiveBranch(member, apt, dayOfWeek)) return false;
+
       const aptStart = timeToMinutes(apt.time);
       const aptEnd = aptStart + (apt.durationMinutes || 30);
       return Math.max(slotStartMin, aptStart) < Math.min(slotEndMin, aptEnd);
@@ -1089,6 +1120,7 @@ export function getStaffDaySlotsForBooking(
         if (apt.date !== dateStr || apt.staffId !== member.id || apt.status === 'cancelado') {
           return false;
         }
+        if (isLegacyAppointmentInInactiveBranch(member, apt, dayOfWeek)) return false;
         const aStart = timeToMinutes(apt.time);
         const aEnd = aStart + (apt.durationMinutes || 30);
         // Check if either the slot start itself is occupied OR [m, m + duration] collides with an appointment
@@ -1207,6 +1239,12 @@ export function findScheduleConflicts(
   };
 
   for (const apt of staffAppointments) {
+    // Existing appointments left in a branch where this professional no longer
+    // works must remain intact, but must not prevent saving the new branch roster.
+    if (isLegacyAppointmentInInactiveBranch(tempMember, apt, parseDateDayOfWeek(apt.date))) {
+      continue;
+    }
+
     const aptBranch: BranchId = apt.branchId || 'sucursal_1';
     const check = checkStaffAvailability(
       tempMember,
