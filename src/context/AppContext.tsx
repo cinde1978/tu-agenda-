@@ -808,6 +808,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             const currentSeriesSnapshot = await transaction.get(currentSeriesRef);
             if (!currentSeriesSnapshot.exists()) return;
             const currentSeries = currentSeriesSnapshot.data() as AppointmentSeries;
+            // A series may be cancelled after the initial read but before this transaction.
+            // Re-check its live state so an in-flight sync cannot recreate cancelled occurrences.
+            if (!currentSeries.active) return;
             const excludedDates = new Set(currentSeries.excludedDates || []);
             missingOccurrences.forEach((occurrence) => {
               if (!excludedDates.has(occurrence.date)) {
