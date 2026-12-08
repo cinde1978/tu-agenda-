@@ -9,6 +9,8 @@ import {
   onSnapshot,
   getDocs,
   getDocFromServer,
+  query,
+  where,
   writeBatch,
   runTransaction
 } from 'firebase/firestore';
@@ -727,7 +729,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       if (pendingSeriesDocs.length === 0) return;
       const [appointmentsSnapshot, staffSnapshot] = await Promise.all([
-        getDocs(collection(db, `businesses/${currentBusinessId}/appointments`)),
+        getDocs(query(
+          collection(db, `businesses/${currentBusinessId}/appointments`),
+          where('date', '>=', getTodayDateString()),
+        )),
         getDocs(collection(db, `businesses/${currentBusinessId}/staff`)),
       ]);
       const existingAppointments = appointmentsSnapshot.docs.map((record) => record.data() as Appointment);
