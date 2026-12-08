@@ -35,12 +35,9 @@ export async function saveRecurringOccurrencesSafely(db: Firestore, businessId: 
 }
 
 export async function cancelRecurringSeriesSafely(db: Firestore, businessId: string, seriesId: string, fromDate: string, today: string): Promise<string[]> {
-  await runTransaction(db, async (transaction) => {
-    const seriesRef = doc(db, `businesses/${businessId}/appointmentSeries`, seriesId);
-    const seriesSnapshot = await transaction.get(seriesRef);
-    if (!seriesSnapshot.exists()) return;
-    transaction.update(seriesRef, { active: false, updatedAt: today });
-  });
+  // Read the occurrences before deactivating the series. If this query fails,
+  // the series remains active and can be retried instead of being left inactive
+  // with uncancelled future appointments.
   const seriesAppointmentsQuery = query(
     collection(db, `businesses/${businessId}/appointments`),
     where('recurrenceSeriesId', '==', seriesId),
@@ -49,6 +46,14 @@ export async function cancelRecurringSeriesSafely(db: Firestore, businessId: str
   const future = snapshot.docs.map((record) => record.data() as Appointment).filter((appointment) =>
     appointment.date >= fromDate
     && appointment.status !== 'cancelado' && appointment.status !== 'completado');
+
+  await runTransaction(db, async (transaction) => {
+    const seriesRef = doc(db, `businesses/${businessId}/appointmentSeries`, seriesId);
+    const seriesSnapshot = await transaction.get(seriesRef);
+    if (!seriesSnapshot.exists()) return;
+    transaction.update(seriesRef, { active: false, updatedAt: today });
+  });
+
   for (let offset = 0; offset < future.length; offset += 400) {
     const batch = writeBatch(db);
     future.slice(offset, offset + 400).forEach((appointment) => batch.update(
