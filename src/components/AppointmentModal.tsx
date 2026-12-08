@@ -38,6 +38,7 @@ import {
   getStaffDaySchedule,
   getStaffEffectiveShift,
   getStaffDaySlotsForBooking,
+  isLegacyAppointmentInInactiveBranch,
   formatShiftRanges,
   parseDateDayOfWeek,
   timeToMinutes,
@@ -579,6 +580,11 @@ export function AppointmentModal({
     return sourceAppointments.filter((apt) => {
       if (appointmentToEdit && apt.id === appointmentToEdit.id) return false;
       if (apt.date !== date || apt.staffId !== staffId || apt.status === 'cancelado') {
+        return false;
+      }
+      // Ignore stale appointments in a branch where this professional no longer works,
+      // using the same rule as the slot grid and strict availability validator.
+      if (selectedStaff && isLegacyAppointmentInInactiveBranch(selectedStaff, apt, dayOfWeek)) {
         return false;
       }
       const aptStart = timeToMinutes(apt.time);
