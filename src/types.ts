@@ -260,6 +260,7 @@ export interface AppointmentSeries {
   appointment: Omit<Appointment, 'id' | 'businessId' | 'createdAt' | 'updatedAt' | 'recurrenceSeriesId'>;
   startDate: string;
   generatedThrough: string;
+  excludedDates?: string[];
   active: boolean;
   createdAt: string;
   updatedAt: string;
