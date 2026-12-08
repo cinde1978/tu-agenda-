@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { cancelRecurringSeriesSafely, deleteAppointmentSafely, saveRecurringOccurrencesSafely } from '../src/utils/recurringAppointmentsFirestore.ts';
 import { readFileSync } from 'node:fs';
 import test, { after, before } from 'node:test';
