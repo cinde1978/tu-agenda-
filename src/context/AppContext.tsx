@@ -9,7 +9,10 @@ import {
   onSnapshot,
   getDocs,
   getDocFromServer,
-  writeBatch
+  query,
+  where,
+  writeBatch,
+  runTransaction
 } from 'firebase/firestore';
 import {
   auth,
@@ -47,6 +50,8 @@ import {
   checkStaffAvailability,
   timeToMinutes,
 } from '../utils/staffSchedule';
+import { getWeeklyOccurrenceDates, isRecurringDateExcluded } from '../utils/recurringAppointments';
+import { deleteAppointmentSafely, saveRecurringOccurrencesSafely, cancelRecurringSeriesSafely } from '../utils/recurringAppointmentsFirestore';
 
 const LOCAL_STORAGE_KEY = 'tu_agenda_lista_data_v4_clean';
 const LEGACY_LOCAL_STORAGE_KEYS = ['tu_agenda_lista_data_v3', 'tu_agenda_lista_data_v2'];
@@ -686,6 +691,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const target = collection(db, `businesses/${currentBusinessId}/${entry.name}`);
           const existing = await getDocs(target);
           const existingIds = new Set(existing.docs.map((record) => record.id));
+          // A local snapshot can be older than Firestore. Once the cloud
+          // appointments collection has been initialized, never backfill
+          // missing appointment IDs from local storage: they may have been
+          // intentionally deleted in the cloud and would otherwise reappear.
+          // Initial migration is still supported when the cloud collection is empty.
+          if (entry.name === 'appointments' && existing.docs.length > 0) continue;
           const missing = entry.values.filter((value) => {
             const item = value as { id?: unknown };
             return typeof item.id === 'string' && !existingIds.has(item.id);
@@ -724,7 +735,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       if (pendingSeriesDocs.length === 0) return;
       const [appointmentsSnapshot, staffSnapshot] = await Promise.all([
-        getDocs(collection(db, `businesses/${currentBusinessId}/appointments`)),
+        getDocs(query(
+          collection(db, `businesses/${currentBusinessId}/appointments`),
+          where('date', '>=', getTodayDateString()),
+        )),
         getDocs(collection(db, `businesses/${currentBusinessId}/staff`)),
       ]);
       const existingAppointments = appointmentsSnapshot.docs.map((record) => record.data() as Appointment);
@@ -744,13 +758,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const skippedDates: string[] = [];
         const checkedAppointments = [...existingAppointments];
 
-        while (true) {
-          const nextDate = addDaysToDateString(cursor, 7);
-          if (nextDate > horizon) break;
+        for (const nextDate of getWeeklyOccurrenceDates(cursor, horizon)) {
           cursor = nextDate;
           generatedThrough = nextDate;
           const occurrenceId = `apt_${series.id}_${nextDate.replace(/-/g, '')}`;
-          if (existingIds.has(occurrenceId)) continue;
+          if (isRecurringDateExcluded(nextDate, series.excludedDates || []) || existingIds.has(occurrenceId)) continue;
           if (!chosenStaff) {
             console.warn('Weekly appointment series skipped because its professional no longer exists:', series.id, nextDate);
             skippedDates.push(nextDate);
@@ -803,17 +815,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (generatedThrough !== series.generatedThrough) {
-          for (let offset = 0; offset < missingOccurrences.length; offset += 400) {
-            const batch = writeBatch(db);
-            missingOccurrences.slice(offset, offset + 400).forEach((occurrence) => {
-              batch.set(doc(db, `businesses/${currentBusinessId}/appointments`, occurrence.id), occurrence);
-            });
-            await batch.commit();
-          }
-          await updateDoc(doc(db, `businesses/${currentBusinessId}/appointmentSeries`, series.id), {
-            generatedThrough,
-            updatedAt: today,
-          });
+          await saveRecurringOccurrencesSafely(db, currentBusinessId, series.id, missingOccurrences, generatedThrough, today);
           existingAppointments.push(...missingOccurrences);
           if (skippedDates.length > 0) {
             seriesWarnings.push(`${template.clientName}: ${skippedDates.length} fecha(s) omitida(s) (${skippedDates.slice(0, 3).join(', ')}).`);
@@ -1545,7 +1547,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       requireCloudSession(user, currentBusinessId);
       if (user && currentBusinessId) {
         try {
-          await deleteDoc(doc(db, `businesses/${currentBusinessId}/appointments`, id));
+          await deleteAppointmentSafely(db, currentBusinessId, id, getTodayDateString());
         } catch (err) {
           handleFirestoreError(err, OperationType.DELETE, `businesses/${currentBusinessId}/appointments/${id}`);
           throw err;
@@ -1566,37 +1568,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       const today = getTodayDateString();
       const effectiveFromDate = fromDate < today ? today : fromDate;
-      const appointmentsSnapshot = await getDocs(collection(db, `businesses/${currentBusinessId}/appointments`));
-      const futureOccurrences = appointmentsSnapshot.docs.map((record) => record.data() as Appointment).filter(
-        (appointment) =>
-          appointment.recurrenceSeriesId === seriesId
-          && appointment.date >= effectiveFromDate
-          && appointment.status !== 'cancelado'
-          && appointment.status !== 'completado'
-      );
       try {
-        const firstBatch = writeBatch(db);
-        firstBatch.update(doc(db, `businesses/${currentBusinessId}/appointmentSeries`, seriesId), {
-          active: false,
-          updatedAt: today,
-        });
-        futureOccurrences.slice(0, 400).forEach((appointment) => {
-          firstBatch.update(doc(db, `businesses/${currentBusinessId}/appointments`, appointment.id), {
-            status: 'cancelado',
-            updatedAt: today,
-          });
-        });
-        await firstBatch.commit();
-        for (let offset = 400; offset < futureOccurrences.length; offset += 400) {
-          const batch = writeBatch(db);
-          futureOccurrences.slice(offset, offset + 400).forEach((appointment) => {
-            batch.update(doc(db, `businesses/${currentBusinessId}/appointments`, appointment.id), {
-              status: 'cancelado',
-              updatedAt: today,
-            });
-          });
-          await batch.commit();
-        }
+        await cancelRecurringSeriesSafely(db, currentBusinessId, seriesId, effectiveFromDate, today);
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `businesses/${currentBusinessId}/appointmentSeries/${seriesId}`);
         throw error;

@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+import { cancelRecurringSeriesSafely, deleteAppointmentSafely, saveRecurringOccurrencesSafely } from '../src/utils/recurringAppointmentsFirestore.ts';
 import { readFileSync } from 'node:fs';
 import test, { after, before } from 'node:test';
 import {
@@ -185,4 +187,31 @@ test('otra cuenta no obtiene permisos profesionales', async () => {
   }).firestore();
 
   await assertFails(getDocs(collection(db, `businesses/${businessId}/professionalClients`)));
+});
+
+test('Firestore integration: deleted recurring date is not recreated by sync', async () => {
+ const db=testEnv.authenticatedContext(ownerId).firestore(), seriesId='series-delete-integration';
+ await setDoc(doc(db,`businesses/${businessId}/appointmentSeries/${seriesId}`),{id:seriesId,active:true,generatedThrough:'2026-12-01',excludedDates:[]});
+ const make=(date)=>({id:`apt_${seriesId}_${date.replace(/-/g,'')}`,businessId,clientId:'client-1',clientName:'Cliente',staffId:'staff-1',staffName:'Profesional',serviceId:'service-1',serviceName:'Tratamiento',branchId:'sucursal_1',date,time:'09:30',durationMinutes:60,price:1000,depositAmount:0,remainingBalance:1000,status:'confirmado',paymentMethod:'pendiente',recurrenceSeriesId:seriesId,recurrenceType:'weekly',createdAt:'2026-12-01'});
+ const removed=make('2026-12-15');
+ await setDoc(doc(db,`businesses/${businessId}/appointments/${removed.id}`),removed);
+ await deleteAppointmentSafely(db,businessId,removed.id,'2026-12-08');
+ await saveRecurringOccurrencesSafely(db,businessId,seriesId,['2026-12-08','2026-12-15','2026-12-22'].map(make),'2026-12-22','2026-12-08');
+ assert.equal((await getDoc(doc(db,`businesses/${businessId}/appointments/${removed.id}`))).exists(),false);
+ assert.equal((await getDoc(doc(db,`businesses/${businessId}/appointments/apt_${seriesId}_20261208`))).exists(),true);
+ assert.equal((await getDoc(doc(db,`businesses/${businessId}/appointments/apt_${seriesId}_20261222`))).exists(),true);
+});
+
+test('Firestore integration: cancelling a series prevents future generation', async () => {
+ const db=testEnv.authenticatedContext(ownerId).firestore(), seriesId='series-cancel-integration';
+ await setDoc(doc(db,`businesses/${businessId}/appointmentSeries/${seriesId}`),{id:seriesId,active:true,generatedThrough:'2026-12-01',excludedDates:[]});
+ const make=(date)=>({id:`apt_${seriesId}_${date.replace(/-/g,'')}`,businessId,clientId:'client-1',clientName:'Cliente',staffId:'staff-1',staffName:'Profesional',serviceId:'service-1',serviceName:'Tratamiento',branchId:'sucursal_1',date,time:'09:30',durationMinutes:60,price:1000,depositAmount:0,remainingBalance:1000,status:'confirmado',paymentMethod:'pendiente',recurrenceSeriesId:seriesId,recurrenceType:'weekly',createdAt:'2026-12-01'});
+ const existing=make('2026-12-08');
+ await setDoc(doc(db,`businesses/${businessId}/appointments/${existing.id}`),existing);
+ const canceled=await cancelRecurringSeriesSafely(db,businessId,seriesId,'2026-12-08','2026-12-08');
+ await saveRecurringOccurrencesSafely(db,businessId,seriesId,[make('2026-12-15')],'2026-12-15','2026-12-08');
+ assert.deepEqual(canceled,[existing.id]);
+ assert.equal((await getDoc(doc(db,`businesses/${businessId}/appointmentSeries/${seriesId}`))).data().active,false);
+ assert.equal((await getDoc(doc(db,`businesses/${businessId}/appointments/${existing.id}`))).data().status,'cancelado');
+ assert.equal((await getDoc(doc(db,`businesses/${businessId}/appointments/apt_${seriesId}_20261215`))).exists(),false);
 });
