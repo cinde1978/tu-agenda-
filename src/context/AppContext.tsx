@@ -1602,27 +1602,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       const today = getTodayDateString();
       const effectiveFromDate = fromDate < today ? today : fromDate;
-      const appointmentsSnapshot = await getDocs(collection(db, `businesses/${currentBusinessId}/appointments`));
-      const futureOccurrences = appointmentsSnapshot.docs.map((record) => record.data() as Appointment).filter(
-        (appointment) =>
-          appointment.recurrenceSeriesId === seriesId
-          && appointment.date >= effectiveFromDate
-          && appointment.status !== 'cancelado'
-          && appointment.status !== 'completado'
-      );
       try {
-        const firstBatch = writeBatch(db);
-        firstBatch.update(doc(db, `businesses/${currentBusinessId}/appointmentSeries`, seriesId), {
-          active: false,
-          updatedAt: today,
+        // Stop generation first. A concurrent sync transaction will conflict and retry,
+        // then observe active=false before it can create more occurrences.
+        await runTransaction(db, async (transaction) => {
+          const seriesRef = doc(db, `businesses/${currentBusinessId}/appointmentSeries`, seriesId);
+          const seriesSnapshot = await transaction.get(seriesRef);
+          if (!seriesSnapshot.exists()) return;
+          transaction.update(seriesRef, { active: false, updatedAt: today });
         });
+
+        // Query only after deactivation, so this includes any occurrence committed
+        // just before the deactivation transaction completed.
+        const appointmentsSnapshot = await getDocs(collection(db, `businesses/${currentBusinessId}/appointments`));
+        const futureOccurrences = appointmentsSnapshot.docs.map((record) => record.data() as Appointment).filter(
+          (appointment) =>
+            appointment.recurrenceSeriesId === seriesId
+            && appointment.date >= effectiveFromDate
+            && appointment.status !== 'cancelado'
+            && appointment.status !== 'completado'
+        );
+        const firstBatch = writeBatch(db);
         futureOccurrences.slice(0, 400).forEach((appointment) => {
           firstBatch.update(doc(db, `businesses/${currentBusinessId}/appointments`, appointment.id), {
             status: 'cancelado',
             updatedAt: today,
           });
         });
-        await firstBatch.commit();
+        if (futureOccurrences.length > 0) await firstBatch.commit();
         for (let offset = 400; offset < futureOccurrences.length; offset += 400) {
           const batch = writeBatch(db);
           futureOccurrences.slice(offset, offset + 400).forEach((appointment) => {
