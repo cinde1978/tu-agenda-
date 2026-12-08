@@ -49,6 +49,7 @@ import {
   timeToMinutes,
 } from '../utils/staffSchedule';
 import { getWeeklyOccurrenceDates, isRecurringDateExcluded } from '../utils/recurringAppointments';
+import { deleteAppointmentSafely, saveRecurringOccurrencesSafely, cancelRecurringSeriesSafely } from '../utils/recurringAppointmentsFirestore';
 
 const LOCAL_STORAGE_KEY = 'tu_agenda_lista_data_v4_clean';
 const LEGACY_LOCAL_STORAGE_KEYS = ['tu_agenda_lista_data_v3', 'tu_agenda_lista_data_v2'];
@@ -803,28 +804,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (generatedThrough !== series.generatedThrough) {
-          await runTransaction(db, async (transaction) => {
-            const currentSeriesRef = doc(db, `businesses/${currentBusinessId}/appointmentSeries`, series.id);
-            const currentSeriesSnapshot = await transaction.get(currentSeriesRef);
-            if (!currentSeriesSnapshot.exists()) return;
-            const currentSeries = currentSeriesSnapshot.data() as AppointmentSeries;
-            // A series may be cancelled after the initial read but before this transaction.
-            // Re-check its live state so an in-flight sync cannot recreate cancelled occurrences.
-            if (!currentSeries.active) return;
-            const excludedDates = new Set(currentSeries.excludedDates || []);
-            missingOccurrences.forEach((occurrence) => {
-              if (!excludedDates.has(occurrence.date)) {
-                transaction.set(
-                  doc(db, `businesses/${currentBusinessId}/appointments`, occurrence.id),
-                  occurrence
-                );
-              }
-            });
-            transaction.update(currentSeriesRef, {
-              generatedThrough,
-              updatedAt: today,
-            });
-          });
+          await saveRecurringOccurrencesSafely(db, currentBusinessId, series.id, missingOccurrences, generatedThrough, today);
           existingAppointments.push(...missingOccurrences);
           if (skippedDates.length > 0) {
             seriesWarnings.push(`${template.clientName}: ${skippedDates.length} fecha(s) omitida(s) (${skippedDates.slice(0, 3).join(', ')}).`);
@@ -1556,32 +1536,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       requireCloudSession(user, currentBusinessId);
       if (user && currentBusinessId) {
         try {
-          await runTransaction(db, async (transaction) => {
-            const appointmentRef = doc(db, `businesses/${currentBusinessId}/appointments`, id);
-            const appointmentSnapshot = await transaction.get(appointmentRef);
-            if (!appointmentSnapshot.exists()) return;
-
-            const appointment = appointmentSnapshot.data() as Appointment;
-            let seriesRef = null;
-            let seriesSnapshot = null;
-            if (appointment.recurrenceSeriesId && appointment.date) {
-              seriesRef = doc(db, `businesses/${currentBusinessId}/appointmentSeries`, appointment.recurrenceSeriesId);
-              seriesSnapshot = await transaction.get(seriesRef);
-            }
-
-            if (seriesRef && seriesSnapshot?.exists()) {
-              const series = seriesSnapshot.data() as AppointmentSeries;
-              const excludedDates = Array.from(new Set([
-                ...(series.excludedDates || []),
-                appointment.date,
-              ]));
-              transaction.update(seriesRef, {
-                excludedDates,
-                updatedAt: getTodayDateString(),
-              });
-            }
-            transaction.delete(appointmentRef);
-          });
+          await deleteAppointmentSafely(db, currentBusinessId, id, getTodayDateString());
         } catch (err) {
           handleFirestoreError(err, OperationType.DELETE, `businesses/${currentBusinessId}/appointments/${id}`);
           throw err;
@@ -1603,43 +1558,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const today = getTodayDateString();
       const effectiveFromDate = fromDate < today ? today : fromDate;
       try {
-        // Stop generation first. A concurrent sync transaction will conflict and retry,
-        // then observe active=false before it can create more occurrences.
-        await runTransaction(db, async (transaction) => {
-          const seriesRef = doc(db, `businesses/${currentBusinessId}/appointmentSeries`, seriesId);
-          const seriesSnapshot = await transaction.get(seriesRef);
-          if (!seriesSnapshot.exists()) return;
-          transaction.update(seriesRef, { active: false, updatedAt: today });
-        });
-
-        // Query only after deactivation, so this includes any occurrence committed
-        // just before the deactivation transaction completed.
-        const appointmentsSnapshot = await getDocs(collection(db, `businesses/${currentBusinessId}/appointments`));
-        const futureOccurrences = appointmentsSnapshot.docs.map((record) => record.data() as Appointment).filter(
-          (appointment) =>
-            appointment.recurrenceSeriesId === seriesId
-            && appointment.date >= effectiveFromDate
-            && appointment.status !== 'cancelado'
-            && appointment.status !== 'completado'
-        );
-        const firstBatch = writeBatch(db);
-        futureOccurrences.slice(0, 400).forEach((appointment) => {
-          firstBatch.update(doc(db, `businesses/${currentBusinessId}/appointments`, appointment.id), {
-            status: 'cancelado',
-            updatedAt: today,
-          });
-        });
-        if (futureOccurrences.length > 0) await firstBatch.commit();
-        for (let offset = 400; offset < futureOccurrences.length; offset += 400) {
-          const batch = writeBatch(db);
-          futureOccurrences.slice(offset, offset + 400).forEach((appointment) => {
-            batch.update(doc(db, `businesses/${currentBusinessId}/appointments`, appointment.id), {
-              status: 'cancelado',
-              updatedAt: today,
-            });
-          });
-          await batch.commit();
-        }
+        await cancelRecurringSeriesSafely(db, currentBusinessId, seriesId, effectiveFromDate, today);
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `businesses/${currentBusinessId}/appointmentSeries/${seriesId}`);
         throw error;

@@ -41,4 +41,4 @@ jobs:
       - name: Instalar herramientas de pruebas de Firebase
         run: npm install --no-save --legacy-peer-deps --no-audit --no-fund firebase-tools @firebase/rules-unit-testing
       - name: Probar reglas de seguridad de Firestore
-        run: npx firebase emulators:exec --only firestore --project demo-tu-agenda-profesionales "node --test tests/firestore-rules.test.mjs"
+        run: npx firebase emulators:exec --only firestore --project demo-tu-agenda-profesionales "node --import tsx --test tests/firestore-rules.test.mjs"
