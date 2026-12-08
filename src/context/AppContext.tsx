@@ -48,6 +48,7 @@ import {
   checkStaffAvailability,
   timeToMinutes,
 } from '../utils/staffSchedule';
+import { getWeeklyOccurrenceDates, isRecurringDateExcluded } from '../utils/recurringAppointments';
 
 const LOCAL_STORAGE_KEY = 'tu_agenda_lista_data_v4_clean';
 const LEGACY_LOCAL_STORAGE_KEYS = ['tu_agenda_lista_data_v3', 'tu_agenda_lista_data_v2'];
@@ -745,14 +746,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const skippedDates: string[] = [];
         const checkedAppointments = [...existingAppointments];
 
-        while (true) {
-          const nextDate = addDaysToDateString(cursor, 7);
-          if (nextDate > horizon) break;
+        for (const nextDate of getWeeklyOccurrenceDates(cursor, horizon)) {
           cursor = nextDate;
           generatedThrough = nextDate;
           const occurrenceId = `apt_${series.id}_${nextDate.replace(/-/g, '')}`;
-          const excludedDates = new Set(series.excludedDates || []);
-          if (excludedDates.has(nextDate) || existingIds.has(occurrenceId)) continue;
+          if (isRecurringDateExcluded(nextDate, series.excludedDates || []) || existingIds.has(occurrenceId)) continue;
           if (!chosenStaff) {
             console.warn('Weekly appointment series skipped because its professional no longer exists:', series.id, nextDate);
             skippedDates.push(nextDate);
